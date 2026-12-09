@@ -24,6 +24,7 @@ function SiteView({ id }) {
   const [time, setTime] = useState(null);
   const [focus, setFocus] = useState(null);
   const [selection, setSelection] = useState(null);
+  const [tour, setTour] = useState(null); // index into the live incidents while the guided tour runs
 
   useEffect(() => {
     setSite(null); setAnalysis(null); setFocus(null); setSelection(null);
@@ -36,14 +37,25 @@ function SiteView({ id }) {
   const state = useMemo(() => analysis && time && stateAt(analysis, time), [analysis, time]);
 
   useEffect(() => {
-    const k = e => { if (e.key === 'Escape') { if (selection) setSelection(null); else setFocus(null); } };
+    const k = e => { if (e.key === 'Escape') { setTour(null); if (selection) setSelection(null); else setFocus(null); } };
     addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, [selection]);
+
+  // guided tour: visit each live root cause for a few seconds, then pull back to the whole tower
+  useEffect(() => {
+    if (tour == null || !state) return;
+    const list = state.incidents;
+    if (tour >= list.length) { setTour(null); setSelection(null); setFocus(null); return; }
+    pick({ type: 'incident', id: list[tour].id });
+    const t = setTimeout(() => setTour(n => (n == null ? n : n + 1)), 7000);
+    return () => clearTimeout(t);
+  }, [tour]);
 
   if (error) return <div className="boot"><b>Couldn’t load this building</b><span>{error}</span><a className="btn" href="#build">Add a building</a></div>;
   if (!site || !state) return <div className="boot"><div className="boot-mark" /><span>Loading building…</span></div>;
 
-  const select = s => {
+  const select = s => { setTour(null); pick(s); };
+  function pick(s) {
     setSelection(s);
     if (s?.roomId) setFocus(ix.rooms.get(s.roomId)?.level ?? focus);
     if (s?.type === 'asset') setFocus(ix.assets.get(s.assetId)?.level ?? focus);
@@ -51,7 +63,8 @@ function SiteView({ id }) {
       const inc = analysis.incidents.find(i => i.id === s.id);
       setFocus(inc.rootCause ? ix.assets.get(inc.rootCause.assetId).level : Math.round(inc.origin[1] / site.floorHeight) + 1);
     }
-  };
+  }
+  const tourInc = tour != null && state.incidents[tour];
 
   return (
     <div className="app">
@@ -75,16 +88,35 @@ function SiteView({ id }) {
           <a className="btn ghost" href="#build">Add a building</a>
         </div>
       </header>
-      <Incidents site={site} ix={ix} analysis={analysis} state={state} time={time} selection={selection} onSelect={select} />
+      <Incidents site={site} ix={ix} analysis={analysis} state={state} time={time} selection={selection} onSelect={select}
+        touring={tour != null} onTour={() => (tour == null ? setTour(0) : (setTour(null), setSelection(null), setFocus(null)))} />
       <FloorStrip site={site} ix={ix} state={state} focus={focus} onFocus={l => { setFocus(l); setSelection(null); }} />
       <Inspector site={site} ix={ix} analysis={analysis} state={state} time={time} selection={selection} onSelect={select} onClose={() => setSelection(null)} onScans={scans => setSite(s => ({ ...s, scans }))} />
+      {tourInc && (
+        <div className="tour-caption" key={tourInc.id}>
+          <div className="tour-step">{tour + 1} <span>of {state.incidents.length}</span></div>
+          <div className="tour-text">{tourInc.story ?? tourInc.why}</div>
+          <div className="tour-bar"><i /></div>
+        </div>
+      )}
       {focus != null && !selection && (
         <div className="focus-hint">
           <b>{site.floors.find(f => f.level === focus)?.name}</b> · click a room to see its tickets · <kbd>Esc</kbd> to see the whole building
         </div>
       )}
       <Timeline analysis={analysis} time={time} onTime={setTime} />
+      <Legend />
       <footer className="credit">{site.source}</footer>
+    </div>
+  );
+}
+
+function Legend() {
+  const items = [['ticket', 'Open ticket'], ['fault', 'Root cause'], ['water', 'Water'], ['tech', 'Technician'], ['repeat', 'Repeat failure']];
+  return (
+    <div className="legend" aria-label="Legend">
+      {items.map(([k, label]) => <span key={k}><i style={{ background: `var(--${k})`, color: `var(--${k})` }} />{label}</span>)}
+      <span className="lit"><i />Lit window = occupied office</span>
     </div>
   );
 }
