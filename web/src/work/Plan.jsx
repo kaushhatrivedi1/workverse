@@ -96,7 +96,7 @@ function Planner() {
         dependsOn: top ? [top.id] : [],
       });
       for (const it of items) if (it.assignee && it.sprint === 0) s.open.push({ id: `${key}-${it.id}`, epic: key, title: it.title, assignee: it.assignee, points: it.points });
-      s.plans.push({ key, title: result.title, at: new Date().toISOString(), writes: writes.length });
+      s.plans.push({ key, title: result.title, at: new Date().toISOString(), writes: writes.length, spec: result.spec, points: items.reduce((a, i) => a + i.points, 0), people: new Set(items.map(i => i.assignee)).size });
       setApproved({ key, writes });
       return s;
     });
