@@ -489,3 +489,10 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .person.hit { border-color: var(--edge-2); }
 .person { position: relative; }
 .person .best { position: absolute; top: -9px; right: 12px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; background: var(--accent, #8fd3ff); color: #06101a; padding: 2px 8px; border-radius: 99px; }
+.find { position: relative; margin: 4px 0 16px; }
+.find input { width: 100%; box-sizing: border-box; background: rgba(8,12,18,.7); border: 1px solid var(--edge); border-radius: 10px; padding: 9px 12px; color: var(--text); font: inherit; font-size: 13.5px; outline: none; }
+.find input:focus { border-color: var(--edge-2); }
+.find ul { list-style: none; margin: 6px 0 0; padding: 4px; border: 1px solid var(--edge); border-radius: 10px; background: rgba(8,12,18,.92); }
+.find li { display: flex; gap: 8px; align-items: baseline; padding: 7px 8px; border-radius: 7px; font-size: 13px; cursor: pointer; }
+.find li.on { background: rgba(143,211,255,.1); }
+.find li .mono { font-size: 11px; color: var(--faint); min-width: 58px; }
