@@ -8,11 +8,18 @@ import Builder from './builder/Builder.jsx';
 import Search from './ui/Search.jsx';
 import { api } from './api.js';
 import { indexAnalysis, stateAt } from './model.js';
+import PlanPage from './work/Plan.jsx';
+import PeoplePage from './work/People.jsx';
+import CityPage from './work/City.jsx';
+import { Nav } from './work/Shell.jsx';
 
 export default function App() {
-  const [route, setRoute] = useState(() => location.hash.slice(1) || 'site/dime');
-  useEffect(() => { const f = () => setRoute(location.hash.slice(1) || 'site/dime'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  const [route, setRoute] = useState(() => location.hash.slice(1) || 'plan');
+  useEffect(() => { const f = () => setRoute(location.hash.slice(1) || 'plan'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   if (route === 'build') return <Builder />;
+  if (route === 'plan') return <PlanPage />;
+  if (route === 'people') return <PeoplePage />;
+  if (route.startsWith('city')) return <CityPage focusId={route.split('/')[1]} />;
   return <SiteView id={route.split('/')[1] ?? 'dime'} />;
 }
 
@@ -79,6 +86,7 @@ function SiteView({ id }) {
         </div>
         <Search ix={ix} onSelect={select} onFocus={l => { setFocus(l); setSelection(null); }} />
         <div className="top-right">
+          <Nav active="site" />
           {sites.length > 1 && (
             <select className="site-pick" value={id} onChange={e => (location.hash = `site/${e.target.value}`)}>
               {sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
