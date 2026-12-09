@@ -1,25 +1,25 @@
 modules:
   jira:globalPage:
-    - key: sitemind-page
+    - key: workverse-page
       resource: main
       resolver:
         function: resolver
-      title: Sitemind
+      title: Workverse
       layout: blank
   jiraServiceManagement:queuePage:
-    - key: sitemind-queue
+    - key: workverse-queue
       resource: main
       resolver:
         function: resolver
-      title: Sitemind 3D
+      title: Workverse 3D
   trigger:
-    - key: sitemind-on-ticket
+    - key: workverse-on-ticket
       function: onTicket
       events:
         - avi:jira:created:issue
   rovo:agent:
-    - key: sitemind-agent
-      name: Sitemind
+    - key: workverse-agent
+      name: Workverse
       description: Finds where service tickets happen in your building, groups them into root-cause incidents, routes the right technician and flags assets that keep failing.
       prompt: resource:agent-prompt;agent.md
       conversationStarters:
@@ -100,7 +100,7 @@ modules:
       handler: index.linkDuplicates
 resources:
   - key: main
-    path: static/sitemind
+    path: static/workverse
   - key: agent-prompt
     path: prompts
 permissions:

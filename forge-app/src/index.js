@@ -1,4 +1,4 @@
-// Sitemind on Forge: the same brain as the local app, with Jira as the ticket source
+// Workverse on Forge: the same brain as the local app, with Jira as the ticket source
 // and Forge storage holding the building model.
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
@@ -27,7 +27,7 @@ async function settings() { return (await kvs.get('settings')) ?? { projectKey: 
 async function loadSite(id) {
   const s = id ?? (await settings()).siteId;
   const site = s && (await getBig(`site:${s}`));
-  if (!site) throw new Error('No building yet. Open Sitemind and add one.');
+  if (!site) throw new Error('No building yet. Open Workverse and add one.');
   return site;
 }
 
@@ -73,7 +73,7 @@ async function linkIncident(incident, techName) {
       body: JSON.stringify({ type: { name: 'Duplicate' }, inwardIssue: { key: dup }, outwardIssue: { key: incident.primary } }),
     });
   }
-  const text = `Sitemind: ${incident.tickets.length} tickets share one root cause: ${incident.title}. ${incident.why}.${techName ? ` Routed to ${techName}.` : ''}`;
+  const text = `Workverse: ${incident.tickets.length} tickets share one root cause: ${incident.title}. ${incident.why}.${techName ? ` Routed to ${techName}.` : ''}`;
   await api.asApp().requestJira(route`/rest/api/3/issue/${incident.primary}/comment`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } }),
