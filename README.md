@@ -1,5 +1,16 @@
 # Sitemind
 
+**A living digital twin of your company: its people, its work and its place.** Paste a feature spec and Sitemind plans it in Jira around who is actually free and skilled, finds the past feature it most resembles (with its point of contact, GitHub release branch and Confluence spec), and waits for your approval before writing anything. The web app has four views:
+
+- **Plan**: spec in; epics, stories, estimates, sprints and assignees out, each with a reason, plus a Confluence draft in the precedent's structure.
+- **People**: the roster the planner reads, with skills, workload and leave, and onboarding and offboarding with ticket handover.
+- **City**: a year of feature history as a 3D town. Each district is a team and each building is a feature, and a time slider replays the year.
+- **Site**: the 3D building for hardware and IT tickets (below).
+
+Open `http://localhost:5190/#plan` and click **Load demo company**. The planner is plain, tested JavaScript in `brain/planner.js` and needs no AI key.
+
+## Site: hardware and IT tickets
+
 A live 3D model of a real building where every service ticket lands in the room it's about, and an agent turns a pile of tickets into the few failures that cause them.
 
 Codegeist 2026 entry: a Forge app for Jira Service Management with a Rovo agent, plus a standalone web app.
