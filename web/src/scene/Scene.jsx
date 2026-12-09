@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { CameraControls, Html, Line, QuadraticBezierLine } from '@react-three/drei';
+import { CameraControls, ContactShadows, Environment, Html, Lightformer, Line, QuadraticBezierLine } from '@react-three/drei';
+import City from './City.jsx';
+import Interior from './Interior.jsx';
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { blueprintTexture, flatGeometry, planUVs, slabGeometry, outlineWallGeometry } from './geo.js';
 import { COLORS } from '../model.js';
 import RoomScan from './RoomScan.jsx';
+import { facadeGeometry, facadeMaterial } from './facade.js';
 
 const LIFT = 46;
 // Animated per-floor state shared by everything that sits on a floor.
@@ -20,6 +23,11 @@ export default function Scene(props) {
       <ambientLight intensity={0.5} color="#9fbad6" />
       <directionalLight position={[-80, 160, 60]} intensity={1.4} color="#dceaff" />
       <directionalLight position={[120, 40, -100]} intensity={0.5} color="#ffb98a" />
+      <Environment resolution={256} frames={1}>
+        <Lightformer form="rect" intensity={1.2} color="#9cc8ff" position={[0, 40, -60]} scale={[120, 30, 1]} />
+        <Lightformer form="rect" intensity={0.8} color="#ffc48a" position={[80, 10, 40]} rotation-y={-Math.PI / 2} scale={[60, 12, 1]} />
+        <Lightformer form="ring" intensity={0.6} color="#ffffff" position={[-50, 60, 30]} scale={20} />
+      </Environment>
       <World {...props} />
       <EffectComposer multisampling={4}>
         <Bloom intensity={0.85} luminanceThreshold={0.55} luminanceSmoothing={0.2} mipmapBlur />
@@ -46,15 +54,32 @@ function World({ site, ix, state, focus, onFocus, selection, onSelect, analysis,
     for (const f of site.floors) m[f.wallsRef] ??= outlineWallGeometry(f.rooms, f.footprint);
     return m;
   }, [site]);
+  const skins = useMemo(() => {
+    const m = {};
+    for (const f of site.floors) m[f.wallsRef] ??= facadeGeometry(f.footprint);
+    return m;
+  }, [site]);
+  const floorLoad = useMemo(() => {
+    const m = new Map();
+    for (const f of site.floors) {
+      const n = f.rooms.length || 1;
+      const hot = f.rooms.filter(r => state.roomHeat.get(r.id)).length;
+      const bad = f.rooms.filter(r => faultRoomsOf(state).has(r.id)).length;
+      m.set(f.level, { heat: Math.min(0.9, hot / n * 1.6), fault: Math.min(0.9, bad / n * 1.6) });
+    }
+    return m;
+  }, [site, state]);
   const hotFloors = useMemo(() => new Set([...state.roomHeat.keys()].map(id => ix.rooms.get(id)?.level)), [state, ix]);
   const shown = selection?.type === 'incident' ? state.incidents.filter(i => i.id === selection.id) : state.incidents;
-  const faultRooms = useMemo(() => new Set(state.incidents.flatMap(i => i.rooms)), [state]);
+  const faultRooms = useMemo(() => faultRoomsOf(state), [state]);
 
   return (
     <group>
       <Ground site={site} />
+      <City footprint={site.floors[0].footprint} />
+      <ContactShadows position-y={-0.55} scale={260} far={40} blur={2.4} opacity={0.7} resolution={1024} frames={1} color="#000" />
       {site.floors.map(f => (
-        <Floor key={f.id} site={site} floor={f} walls={walls[f.wallsRef]} focused={focus === f.level} anyFocus={focus != null}
+        <Floor key={f.id} site={site} floor={f} walls={walls[f.wallsRef]} skin={skins[f.wallsRef]} load={floorLoad.get(f.level)} focused={focus === f.level} anyFocus={focus != null}
           showRooms={focus === f.level || hotFloors.has(f.level)} heat={state.roomHeat} faultRooms={faultRooms}
           onFocus={onFocus} selection={selection} onSelect={onSelect} />
       ))}
@@ -70,6 +95,24 @@ function World({ site, ix, state, focus, onFocus, selection, onSelect, analysis,
       <Rig site={site} focus={focus} selection={selection} ix={ix} analysis={analysis} />
     </group>
   );
+}
+
+const faultRoomsOf = state => new Set(state.incidents.flatMap(i => i.rooms));
+
+function Facade({ geometry, level, height, load, focused, anyFocus }) {
+  const mat = useMemo(() => facadeMaterial({ level }), [level]);
+  useEffect(() => () => mat.dispose(), [mat]);
+  useFrame(({ clock }, dt) => {
+    const u = mat.userData.uniforms;
+    const a = live.a[level] ?? 1;
+    const target = focused ? 0.0 : anyFocus ? Math.min(a, 0.35) : 1;
+    u.uFade.value += (target - u.uFade.value) * (1 - Math.exp(-dt * 5));
+    u.uHeat.value = load?.heat ?? 0;
+    u.uFault.value = load?.fault ?? 0;
+    u.uTime.value = clock.elapsedTime;
+    mat.visible = u.uFade.value > 0.02;
+  });
+  return <mesh geometry={geometry} material={mat} position-y={0.35} scale-y={height - 0.35} raycast={() => null} renderOrder={2} />;
 }
 
 function Ground({ site }) {
@@ -89,7 +132,7 @@ function Ground({ site }) {
   );
 }
 
-function Floor({ site, floor, walls, focused, anyFocus, showRooms, heat, faultRooms, onFocus, selection, onSelect }) {
+function Floor({ site, floor, walls, skin, load, focused, anyFocus, showRooms, heat, faultRooms, onFocus, selection, onSelect }) {
   const g = useRef();
   const mats = useRef([]);
   const wallRef = useRef();
@@ -128,6 +171,8 @@ function Floor({ site, floor, walls, focused, anyFocus, showRooms, heat, faultRo
           <meshStandardMaterial ref={reg(focused ? 0.92 : 0.75)} color={focused ? '#b7c9da' : '#46637e'} roughness={0.7} metalness={0.1} transparent side={THREE.DoubleSide} />
         </mesh>
       )}
+      {focused && <Interior floor={floor} faults={faultRooms} />}
+      {skin && <Facade geometry={skin} level={floor.level} height={site.floorHeight} load={load} focused={focused} anyFocus={anyFocus} />}
       {site.scans && floor.rooms.filter(r => site.scans[r.id]).map(r => (
         (focused || !anyFocus) && <RoomScan key={r.id} scan={site.scans[r.id]} room={r} opacity={focused ? 1 : 0.6} />
       ))}
@@ -144,12 +189,16 @@ function Floor({ site, floor, walls, focused, anyFocus, showRooms, heat, faultRo
   );
 }
 
+const FINISH = { office: ['#6b5640', 0.42], hall: ['#8a8170', 0.3], corridor: ['#3c4856', 0.35], service: ['#2a3542', 0.5] };
+
 function RoomTile({ room, n, fault, interactive, selected, onSelect }) {
   const geo = useMemo(() => flatGeometry(room.polygon), [room]);
   const [hover, setHover] = useState(false);
   if (!interactive && !n) return null;
-  const color = fault ? COLORS.fault : n ? COLORS.ticket : '#2b4660';
-  const opacity = selected ? 0.75 : hover ? 0.55 : fault ? 0.42 : n ? 0.3 : 0.08;
+  // quiet rooms get a floor finish by use; rooms with tickets or a failure take the status colour
+  const finish = FINISH[room.type] ?? FINISH.office;
+  const color = fault ? COLORS.fault : n ? COLORS.ticket : hover || selected ? '#7fb8e6' : finish[0];
+  const opacity = selected ? 0.75 : hover ? 0.55 : fault ? 0.42 : n ? 0.3 : finish[1];
   return (
     <group>
       <mesh geometry={geo} position-y={0.42}
@@ -313,6 +362,22 @@ const ASSET_LOOK = {
   ahu: { color: '#9EE8C9', geo: () => new THREE.BoxGeometry(2.6, 1.6, 1.4), y: 0.85 },
 };
 const assetGeos = {};
+const ledGeo = new THREE.SphereGeometry(0.11, 12, 8);
+
+// A small status light: slow green breathing when healthy, fast red blink when this asset is the root cause.
+function StatusLed({ y, fault, seed }) {
+  const m = useRef();
+  useFrame(({ clock }) => {
+    if (!m.current) return;
+    const t = clock.elapsedTime + seed * 0.37;
+    m.current.opacity = fault ? (Math.sin(t * 9) > 0 ? 1 : 0.15) : 0.55 + 0.45 * Math.sin(t * 1.6);
+  });
+  return (
+    <mesh geometry={ledGeo} position-y={y} raycast={() => null}>
+      <meshBasicMaterial ref={m} color={fault ? '#ff4a3a' : '#4BE3AC'} transparent toneMapped={false} />
+    </mesh>
+  );
+}
 
 // Everything installed on the floor you're looking at: switches, access points, panels, printers.
 function AssetLayer({ site, level, ix, selection, onSelect, faults }) {
@@ -331,8 +396,18 @@ function AssetLayer({ site, level, ix, selection, onSelect, faults }) {
           <group key={a.id} position={[a.position[0], look.y, a.position[1]]}>
             <mesh geometry={geo} onClick={e => { e.stopPropagation(); onSelect({ type: 'asset', assetId: a.id }); }}
               onPointerOver={e => { e.stopPropagation(); setHover(a.id); }} onPointerOut={() => setHover(null)}>
-              <meshStandardMaterial color={color} emissive={color} emissiveIntensity={fault ? 1.6 : on ? 0.9 : 0.35} roughness={0.4} metalness={0.3} />
+              <meshStandardMaterial color={on ? '#4a5c70' : '#2a3644'} roughness={0.35} metalness={0.7} envMapIntensity={1.2} />
             </mesh>
+            <mesh geometry={geo} scale={[1.02, 0.14, 1.02]} raycast={() => null}>
+              <meshBasicMaterial color={color} toneMapped={false} transparent opacity={fault ? 1 : 0.85} />
+            </mesh>
+            <StatusLed y={(geo.parameters.height ?? 0.4) / 2 + 0.12} fault={fault} seed={a.id.length + a.key.charCodeAt(a.key.length - 1)} />
+            {fault && (
+              <mesh rotation-x={-Math.PI / 2} position-y={-look.y + 0.05} raycast={() => null}>
+                <circleGeometry args={[3.2, 40]} />
+                <meshBasicMaterial color={COLORS.fault} transparent opacity={0.22} depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} />
+              </mesh>
+            )}
             {on && (
               <Html position={[0, 1.4, 0]} center style={{ pointerEvents: 'none' }}>
                 <div className="room-tag"><b className="mono">{a.key}</b><span>{a.name}</span></div>
@@ -390,9 +465,13 @@ function Rig({ site, focus, selection, ix, analysis }) {
     // keep the subject centered in the space between the side panels
     if (first.current) {
       first.current = false;
-      c.setLookAt(330, 260, 380, 0, top * 0.4, 0, false);
-      const id = setTimeout(() => c.setLookAt(190, top * 0.95, 215, 0, top * 0.45, 0, true), 250);
-      return () => clearTimeout(id);
+      // open at street level looking up the facade, then rise and swing out to the full tower
+      c.smoothTime = 1.6;
+      c.setLookAt(26, 2.5, 56, 0, top * 0.8, 0, false);
+      const a = setTimeout(() => c.setLookAt(120, top * 0.55, 150, 0, top * 0.55, 0, true), 400);
+      const b = setTimeout(() => c.setLookAt(190, top * 0.95, 215, 0, top * 0.45, 0, true), 2300);
+      const d = setTimeout(() => { c.smoothTime = 0.7; }, 4200);
+      return () => { clearTimeout(a); clearTimeout(b); clearTimeout(d); c.smoothTime = 0.7; };
     }
     if (selection?.type === 'incident') {
       const inc = analysis.incidents.find(i => i.id === selection.id);
@@ -419,5 +498,21 @@ function Rig({ site, focus, selection, ix, analysis }) {
       c.setLookAt(190, top * 0.95, 215, 0, top * 0.45, 0, true);
     }
   }, [focus, selection?.type === 'incident' ? selection.id : null, selection?.type === 'room' ? selection.roomId : null]);
+  // idle drift: with nothing open and no input for a while, the camera orbits slowly
+  const idle = useRef(0);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const wake = () => { idle.current = 0; };
+    c.addEventListener('controlstart', wake);
+    return () => c.removeEventListener('controlstart', wake);
+  }, []);
+  useFrame((_, dt) => {
+    const c = ref.current;
+    if (!c) return;
+    idle.current += dt;
+    if (focus == null && !selection && idle.current > 9) c.rotate(dt * 0.035 * Math.min(1, (idle.current - 9) / 3), 0, false);
+  });
+  useEffect(() => { idle.current = 0; }, [focus, selection]);
   return <CameraControls ref={ref} makeDefault smoothTime={0.7} minDistance={20} maxDistance={700} maxPolarAngle={Math.PI * 0.49} />;
 }
