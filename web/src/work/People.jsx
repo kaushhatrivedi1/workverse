@@ -1,7 +1,7 @@
 // The roster every other part reads: roles, skills, capacity, workload, leave, and the two moments that
 // change a team: someone joins (onboarding) and someone leaves (offboarding, with every ticket handed over).
-import { useState } from 'react';
-import { offboard, workload } from '../../../brain/planner.js';
+import { useMemo, useState } from 'react';
+import { offboard, searchPeople, workload } from '../../../brain/planner.js';
 import { addDays } from '../../../brain/company.js';
 import { Shell, Avatar } from './Shell.jsx';
 import { company, useCompany } from './store.js';
@@ -18,6 +18,8 @@ function Roster() {
   const load = workload(c);
   const days = 42;
   const active = c.people.filter(p => p.active);
+  const [q, setQ] = useState('');
+  const hits = useMemo(() => searchPeople(c, q), [c, q]);
   return (
     <div className="people-page">
       <div className="page-head">
@@ -28,6 +30,11 @@ function Roster() {
         </div>
         <button className="btn" onClick={() => setModal({ type: 'onboard' })}>Onboard someone</button>
       </div>
+      <div className="people-search">
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Who knows… kubernetes, payments, ios" aria-label="Search people by skill" />
+        {hits && <span className="muted small">{hits.size ? `${hits.size} match${hits.size === 1 ? '' : 'es'}, best first` : 'Nobody matches'}</span>}
+        {q && <button className="btn ghost sm" onClick={() => setQ('')}>Clear</button>}
+      </div>
       <div className="teams">
         {c.teams.map(t => (
           <section key={t.id} className="team" style={{ '--t': t.color }}>
@@ -35,7 +42,8 @@ function Roster() {
             {c.people.filter(p => p.team === t.id && p.active).map(p => {
               const l = load[p.id] ?? 0, pct = Math.min(100, Math.round((100 * l) / p.capacity));
               return (
-                <div key={p.id} className={`person ${p.fresh ? 'fresh' : ''}`}>
+                <div key={p.id} className={`person ${p.fresh ? 'fresh' : ''} ${hits ? (hits.has(p.id) ? 'hit' : 'miss') : ''}`} style={hits?.has(p.id) ? { order: hits.get(p.id).rank } : hits ? { order: 99 } : undefined}>
+                  {hits?.get(p.id)?.rank === 1 && <span className="best">Best match</span>}
                   <div className="p-top">
                     <Avatar name={p.name} team={t} size={34} />
                     <div className="p-name"><b>{p.name}</b><span>{p.role}</span></div>
