@@ -45,7 +45,7 @@ function Instanced({ geometry, material, items, y, scale }) {
     m.instanceMatrix.needsUpdate = true;
     m.computeBoundingSphere();
   }, [items, y, scale]);
-  return <instancedMesh ref={ref} args={[geometry, material, items.length]} raycast={() => null} />;
+  return <instancedMesh ref={ref} args={[geometry, material, items.length]} castShadow receiveShadow raycast={() => null} />;
 }
 
 // items: [x, z, rotation, scale?]; `turn` corrects the model's own facing so +z faces into the room.
@@ -56,3 +56,5 @@ export function ModelSet({ kind, items, y = 0, turn = 0, scale = 1 }) {
   if (!items.length) return null;
   return p.parts.map(([g, m], i) => <Instanced key={i} geometry={g} material={m} items={placed} y={y} scale={scale} />);
 }
+
+export function preloadModels() { for (const k of ['plant', 'cabinet', 'sofa', 'coffee']) useGLTF.preload(MODELS[k]); }

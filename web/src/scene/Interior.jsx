@@ -108,8 +108,6 @@ const KITS = {
     { g: B(2.8, 0.045, 1.15), m: 'wood', p: [0, 0.74, 0] },
     { g: B(0.12, 0.7, 0.6), m: 'steel', p: [-0.9, 0.36, 0] },
     { g: B(0.12, 0.7, 0.6), m: 'steel', p: [0.9, 0.36, 0] },
-    { g: B(1.2, 0.68, 0.05), m: 'black', p: [0, 1.3, -1.4] },
-    { g: new THREE.PlaneGeometry(1.14, 0.62), m: 'screen', p: [0, 1.3, -1.374] },
   ],
   plant: [
     { g: C(0.2, 0.15, 0.42, 16), m: 'ceramic', p: [0, 0.21, 0] },
@@ -264,7 +262,7 @@ function Part({ part, items, mats }) {
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
     m.computeBoundingSphere();
   }, [items, part]);
-  return <instancedMesh ref={ref} args={[part.g, mats, items.length]} castShadow={false} raycast={() => null} />;
+  return <instancedMesh ref={ref} args={[part.g, mats, items.length]} castShadow receiveShadow raycast={() => null} />;
 }
 
 // Flips once the Suspense boundary holding the scanned models has resolved.
@@ -294,7 +292,7 @@ export default function Interior({ floor, faults }) {
   const parts = useMemo(() => {
     const out = [];
     for (const [kit, defs] of Object.entries(KITS)) {
-      if (kit === 'sitter') continue; // seated people are real animated avatars now (People.jsx)
+      if (kit === 'sitter' || kit === 'art') continue; // people are avatars now; art can't hang on glass
       if (SCANNED[kit] && scannedReady) continue;
       const list = items.filter(i => i[0] === kit);
       if (!list.length) continue;
@@ -318,7 +316,7 @@ export default function Interior({ floor, faults }) {
 
   return (
     <group position-y={0.36}>
-      {floors.map(([k, g]) => <mesh key={k} geometry={g} material={M.floors[k]} position-y={0.012} raycast={() => null} />)}
+      {floors.map(([k, g]) => <mesh key={k} geometry={g} material={M.floors[k]} position-y={0.012} receiveShadow raycast={() => null} />)}
       {parts.map(p => <Part key={p.key} part={p.part} items={p.items} mats={p.mat} />)}
       <Suspense fallback={null}>
         <ScannedReady onReady={setScannedReady} />

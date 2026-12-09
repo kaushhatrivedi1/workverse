@@ -43,6 +43,7 @@ export function loadHumans() {
         model.traverse(o => {
           if (!o.isMesh) return;
           o.frustumCulled = false;
+          o.castShadow = true;
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           const src = m => m.map?.image?.src ?? m.map?.source?.data?.src ?? '';
           const isMask = m => /opacity/i.test(src(m)) || /opacity/i.test(m.map?.name ?? '');

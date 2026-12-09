@@ -21,7 +21,7 @@ const yOf = (site, level) => (level - 1) * site.floorHeight + (live.y[level] ?? 
 
 export default function Scene(props) {
   return (
-    <Canvas dpr={[1, 2]} camera={{ fov: 32, near: 0.25, far: 2000, position: [260, 190, 300] }} gl={{ antialias: true, powerPreference: 'high-performance' }} onPointerMissed={() => props.onSelect(null)}>
+    <Canvas shadows dpr={[1, 2]} camera={{ fov: 32, near: 0.25, far: 2000, position: [260, 190, 300] }} gl={{ antialias: true, powerPreference: 'high-performance' }} onPointerMissed={() => props.onSelect(null)}>
       <color attach="background" args={[COLORS.ink]} />
       <fog attach="fog" args={[COLORS.ink, 220, 620]} />
       <ambientLight intensity={0.5} color="#9fbad6" />
@@ -54,7 +54,9 @@ function InteriorLight({ on }) {
   return (
     <>
       <hemisphereLight ref={h} args={['#fff3e2', '#4a4036', 0]} />
-      <directionalLight ref={d} position={[30, 120, 50]} color="#fff6ea" intensity={0} />
+      <directionalLight ref={d} position={[30, 120, 50]} color="#fff6ea" intensity={0} castShadow={on}
+        shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03}
+        shadow-camera-left={-45} shadow-camera-right={45} shadow-camera-top={45} shadow-camera-bottom={-45} shadow-camera-far={400} />
     </>
   );
 }
@@ -176,7 +178,7 @@ function Floor({ site, floor, walls, skin, load, focused, anyFocus, showRooms, h
     g.current.visible = a > 0.02;
     mats.current.forEach(m => m && (m.opacity = m.userData.base * a));
     if (wallRef.current) {
-      const target = focused ? 2.6 : anyFocus ? 0.3 : 0.5;
+      const target = focused ? 2.5 : anyFocus ? 0.3 : 0.5;
       wallRef.current.scale.y += (target - wallRef.current.scale.y) * (1 - Math.exp(-dt * 6));
     }
   });
@@ -221,8 +223,8 @@ function Floor({ site, floor, walls, skin, load, focused, anyFocus, showRooms, h
 function FocusedWalls({ geometry }) {
   const ref = useRef();
   const M = interiorMaterials();
-  const mats = useMemo(() => [M.cap, M.plaster], [M]);
-  useFrame((_, dt) => { if (ref.current) ref.current.scale.y += (2.2 - ref.current.scale.y) * (1 - Math.exp(-dt * 5)); });
+  const mats = useMemo(() => [M.frame, M.glass], [M]);
+  useFrame((_, dt) => { if (ref.current) ref.current.scale.y += (2.5 - ref.current.scale.y) * (1 - Math.exp(-dt * 5)); });
   return <mesh ref={ref} geometry={geometry} material={mats} position-y={0.36} scale-y={0.4} raycast={() => null} />;
 }
 
@@ -236,7 +238,7 @@ function RoomTile({ room, n, fault, interactive, selected, onSelect }) {
   const finish = FINISH[room.type] ?? FINISH.office;
   const color = fault ? COLORS.fault : n ? COLORS.ticket : hover || selected ? '#7fb8e6' : finish[0];
   // on the opened floor the real finishes are drawn by Interior, so quiet rooms stay clear
-  const opacity = interactive ? (selected ? 0.3 : hover ? 0.24 : fault ? 0.17 : n ? 0.15 : 0) : (selected ? 0.5 : fault ? 0.34 : n ? 0.26 : finish[1]);
+  const opacity = interactive ? (selected ? 0.16 : hover ? 0.12 : fault ? 0.07 : n ? 0.05 : 0) : (selected ? 0.5 : fault ? 0.34 : n ? 0.26 : finish[1]);
   return (
     <group>
       <mesh geometry={geo} position-y={0.42}
@@ -504,13 +506,58 @@ function ZoomInto({ site, focus, selection, onFocus }) {
   const last = useRef(0);
   if (import.meta.env.DEV) window.__sm = { camera, controls, scene };
   const tmp = useMemo(() => new THREE.Vector3(), []);
+  const gl = useThree(st => st.gl);
+  const live = useRef({});
+  live.current = { focus, site, controls, camera };
+  // Inside an opened floor, scrolling flies like a drone: each step in drops lower and tilts the view up
+  // toward the horizon, until you are standing at eye height looking across the office; further scrolls
+  // walk forward. Scrolling out reverses it, then hands back to normal orbit zoom (which closes the floor).
+  useEffect(() => {
+    const host = gl.domElement.parentElement;
+    const look = new THREE.Vector3(), pos = new THREE.Vector3();
+    const plane = new THREE.Plane(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
+    const onWheel = e => {
+      const { focus, site, controls: c, camera } = live.current;
+      if (focus == null || !c) return;
+      const floorY = (focus - 1) * site.floorHeight;
+      c.getPosition(pos); c.getTarget(look);
+      const h = pos.y - floorY;
+      const amt = THREE.MathUtils.clamp(-e.deltaY * (e.ctrlKey ? 0.03 : 0.01), -1.5, 1.5);
+      if (amt < 0 && h > 15) return; // high enough: let orbit zoom take over (and close the floor)
+      e.preventDefault(); e.stopPropagation();
+      // the spot on the floor under the cursor is where we fly toward
+      const rect = gl.domElement.getBoundingClientRect();
+      ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      plane.set(new THREE.Vector3(0, 1, 0), -floorY);
+      const aim = ray.ray.intersectPlane(plane, hit) ? hit.clone() : look.clone();
+      const R = site.floors[focus - 1]?.footprint?.reduce((m, [x, z]) => Math.max(m, Math.hypot(x, z)), 0) ?? 40;
+      const al = Math.hypot(aim.x, aim.z);
+      if (al > R) { aim.x *= R / al; aim.z *= R / al; } // never fly off the side of the building
+      const MIN = 5; // closest view still frames a whole room over the glass partitions, like a low drone, so you look into rooms, not into a wall
+      const nh = amt > 0 ? Math.max(MIN, Math.min(h, 40) - amt * (Math.min(h, 40) - MIN) * 0.3) : Math.min(22, h - amt * h * 0.3);
+      const t = THREE.MathUtils.clamp((nh - MIN) / 16, 0, 1);
+      const polar = THREE.MathUtils.lerp(1.05, 0.62, t); // radians from straight down
+      // stand off from the aim point so it stays in view at this height and tilt
+      const back = (nh - 0.9) * Math.tan(polar);
+      let dx = pos.x - aim.x, dz = pos.z - aim.z;
+      const dl = Math.hypot(dx, dz);
+      if (dl < 1e-3) { dx = -Math.sin(c.azimuthAngle) * -1; dz = Math.cos(c.azimuthAngle); } else { dx /= dl; dz /= dl; }
+      const k = amt > 0 ? Math.min(0.7, 0.5 * amt) : 0.25 * -amt;
+      const px = pos.x + (aim.x + dx * back - pos.x) * k, pz = pos.z + (aim.z + dz * back - pos.z) * k;
+      const tx = px - dx * back, tz = pz - dz * back;
+      c.setLookAt(px, floorY + nh, pz, tx, floorY + 0.9, tz, true);
+    };
+    host.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    return () => host.removeEventListener('wheel', onWheel, { capture: true });
+  }, [gl]);
   useFrame(({ clock }) => {
     if (!controls) return;
     // inside an opened floor, hover like a camera drone just above the partitions (they're 2.2 m),
     // so zooming in brings desks and screens up close instead of burying the view in a wall
-    if (focus != null && clock.elapsedTime - last.current > 1.8) {
+    if (focus != null) {
       const floorY = (focus - 1) * site.floorHeight;
-      const minY = floorY + 5.2;
+      const minY = floorY + 4.6; // just above the partitions
       if (camera.position.y < minY && camera.position.y > floorY - 2) {
         controls.getPosition(tmp);
         controls.setPosition(tmp.x, minY, tmp.z, false);
@@ -527,12 +574,22 @@ function ZoomInto({ site, focus, selection, onFocus }) {
         onFocus(level);
         // glide in over that part of the floor: step the aim point inside the outer wall, then look down
         // at it from above and behind, so the next scrolls land on rooms instead of the facade
-        const y = (level - 1) * site.floorHeight + 0.4;
-        const len = Math.hypot(hit.point.x, hit.point.z) || 1;
-        const k = Math.max(0, len - 9) / len;
-        const tx = hit.point.x * k, tz = hit.point.z * k;
+        // ease in over that part of the floor (one continuous glide, no cut): aim a little inside the
+        // outer wall, and come down from the side the user is already looking from
+        const y = (level - 1) * site.floorHeight + 0.9;
+        // aim at the nearest real room on that floor (not the light court or the facade line)
+        const rooms = site.floors.find(f => f.level === level)?.rooms ?? [];
+        let best = null, bd = Infinity;
+        for (const r of rooms) {
+          if (r.area < 12) continue;
+          const d = Math.hypot(r.centroid[0] - hit.point.x, r.centroid[1] - hit.point.z) - (r.type === 'office' ? 3 : 0);
+          if (d < bd) { bd = d; best = r; }
+        }
+        const tx = best ? best.centroid[0] : hit.point.x, tz = best ? best.centroid[1] : hit.point.z;
         const dx = camera.position.x - tx, dz = camera.position.z - tz, dl = Math.hypot(dx, dz) || 1;
-        controls.setLookAt(tx + (dx / dl) * 16, y + 22, tz + (dz / dl) * 16, tx, y, tz, true);
+        controls.smoothTime = 0.9;
+        controls.setLookAt(tx + (dx / dl) * 17, y + 20, tz + (dz / dl) * 17, tx, y, tz, true);
+        setTimeout(() => { controls.smoothTime = 0.45; }, 1600);
       }
     } else if (focus != null && !selection && dist > 170) {
       last.current = clock.elapsedTime; zoomDriven.current = true; onFocus(null);
@@ -556,8 +613,8 @@ function Rig({ site, focus, selection, ix, analysis }) {
       c.setLookAt(26, 2.5, 56, 0, top * 0.8, 0, false);
       const a = setTimeout(() => c.setLookAt(120, top * 0.55, 150, 0, top * 0.55, 0, true), 400);
       const b = setTimeout(() => c.setLookAt(190, top * 0.95, 215, 0, top * 0.45, 0, true), 2300);
-      const d = setTimeout(() => { c.smoothTime = 0.7; }, 4200);
-      return () => { clearTimeout(a); clearTimeout(b); clearTimeout(d); c.smoothTime = 0.7; };
+      const d = setTimeout(() => { c.smoothTime = 0.45; }, 4200);
+      return () => { clearTimeout(a); clearTimeout(b); clearTimeout(d); c.smoothTime = 0.45; };
     }
     if (selection?.type === 'incident') {
       const inc = analysis.incidents.find(i => i.id === selection.id);
@@ -619,5 +676,5 @@ function Rig({ site, focus, selection, ix, analysis }) {
     if (focus == null && !selection && idle.current > 9) c.rotate(dt * 0.035 * Math.min(1, (idle.current - 9) / 3), 0, false);
   });
   useEffect(() => { idle.current = 0; }, [focus, selection]);
-  return <CameraControls ref={ref} makeDefault smoothTime={0.7} minDistance={3.5} maxDistance={700} dollyToCursor dollySpeed={0.5} maxPolarAngle={Math.PI * 0.49} />;
+  return <CameraControls ref={ref} makeDefault smoothTime={0.45} draggingSmoothTime={0.12} minDistance={2} maxDistance={700} dollyToCursor infinityDolly dollySpeed={0.6} maxPolarAngle={Math.PI * 0.49} />;
 }

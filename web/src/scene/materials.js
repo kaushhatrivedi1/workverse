@@ -182,6 +182,9 @@ export function interiorMaterials() {
     rug: mk({ map: canvasTex(256, rug), roughness: 1 }),
     plaster: mk({ color: '#e7e3db', roughness: 0.92 }),
     cap: mk({ color: '#2c3138', roughness: 0.8 }),
+    // modern office fit-out: glass partitions in thin anodised frames
+    glass: new THREE.MeshStandardMaterial({ color: '#d8eef2', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.5 }),
+    frame: mk({ color: '#b8bdc2', roughness: 0.35, metalness: 0.7 }),
   };
   return cache;
 }
