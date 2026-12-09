@@ -477,3 +477,6 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .person { transition: border-color .2s, transform .2s; }
 .person:hover { border-color: var(--edge-2); transform: translateY(-1px); }
 .team h3 { padding-bottom: 8px; border-bottom: 1px solid color-mix(in srgb, var(--t) 35%, transparent); }
+.plan-head { position: relative; }
+.export { position: absolute; right: 0; top: -6px; display: flex; gap: 6px; }
+.export .btn { font-size: 12px; padding: 5px 10px; }
