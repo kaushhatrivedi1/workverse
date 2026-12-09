@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { demoCompany } from '../../../brain/company.js';
 
-const KEY = 'sitemind.company.v1';
+const KEY = 'workverse.company.v1';
 let state = (() => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } })();
 const subs = new Set();
 const emit = () => { localStorage.setItem(KEY, JSON.stringify(state)); subs.forEach(f => f()); };

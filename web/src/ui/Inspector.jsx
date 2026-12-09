@@ -41,7 +41,7 @@ function IncidentView({ ix, analysis, id, time, onSelect, source }) {
       <h2>{asset ? asset.name : inc.title}</h2>
       <div className="big-eq"><b>{inc.tickets.length}</b> tickets <span>→</span> <b className="hot">1</b> {asset ? 'failing asset' : 'shared cause'}</div>
       <section>
-        <h3>Why Sitemind thinks so</h3>
+        <h3>Why Workverse thinks so</h3>
         <p>{inc.why}.</p>
         <p className="muted">{inc.story}</p>
         {inc.rootCause && <div className="conf"><span style={{ width: `${inc.rootCause.confidence * 100}%` }} /><em>{Math.round(inc.rootCause.confidence * 100)}% confident</em></div>}

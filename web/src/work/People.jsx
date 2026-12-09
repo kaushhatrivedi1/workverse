@@ -123,7 +123,7 @@ function Onboard({ c, onClose }) {
         <label>Capacity (points per sprint, ramping up)<input type="number" value={f.capacity} onChange={set('capacity')} /></label>
       </div>
       <div className="note">
-        <b>On save, Sitemind prepares</b>
+        <b>On save, Workverse prepares</b>
         <ul>
           <li>A Jira onboarding checklist for {f.name.split(' ')[0]}</li>
           <li>A Confluence welcome page listing {team.name}'s past features and who to ask: {past.map(e => e.title).join(', ')}</li>
