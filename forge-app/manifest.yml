@@ -1,0 +1,123 @@
+modules:
+  jira:globalPage:
+    - key: sitemind-page
+      resource: main
+      resolver:
+        function: resolver
+      title: Sitemind
+      layout: blank
+  jiraServiceManagement:queuePage:
+    - key: sitemind-queue
+      resource: main
+      resolver:
+        function: resolver
+      title: Sitemind 3D
+  trigger:
+    - key: sitemind-on-ticket
+      function: onTicket
+      events:
+        - avi:jira:created:issue
+  rovo:agent:
+    - key: sitemind-agent
+      name: Sitemind
+      description: Finds where service tickets happen in your building, groups them into root-cause incidents, routes the right technician and flags assets that keep failing.
+      prompt: resource:agent-prompt;agent.md
+      conversationStarters:
+        - What is broken in the building right now?
+        - Why are people on 7 losing Wi-Fi?
+        - Which assets keep failing?
+        - Who should fix the leak on 15?
+      actions:
+        - locate-tickets
+        - find-root-causes
+        - route-incident
+        - repeat-failures
+        - link-duplicates
+  action:
+    - key: locate-tickets
+      name: Locate tickets
+      function: locateTickets
+      actionVerb: GET
+      description: Pin service tickets to a building, floor, room and asset. Use when asked where a ticket or problem is.
+      inputs:
+        ticketKeys:
+          title: Ticket keys
+          type: string
+          required: false
+          description: Comma-separated Jira keys. Leave empty for all open tickets.
+    - key: find-root-causes
+      name: Find root causes
+      function: findRootCauses
+      actionVerb: GET
+      description: Group open tickets into incidents that share one cause (a switch, an air handler, a leak) and explain why. Use when asked what is broken or why many people report the same thing.
+      inputs:
+        floor:
+          title: Floor
+          type: integer
+          required: false
+          description: Only incidents touching this floor.
+    - key: route-incident
+      name: Route incident
+      function: routeIncident
+      actionVerb: GET
+      description: Pick the nearest free technician with the right skill for an incident, with walking distance and floors.
+      inputs:
+        incidentId:
+          title: Incident id
+          type: string
+          required: true
+          description: The id from find-root-causes, e.g. INC-004.
+    - key: repeat-failures
+      name: Repeat failures
+      function: repeatFailures
+      actionVerb: GET
+      description: List assets that caused three or more incidents in the last 90 days.
+    - key: link-duplicates
+      name: Link duplicates
+      function: linkDuplicates
+      actionVerb: UPDATE
+      description: Link every ticket of an incident to its first report as a duplicate and comment the root cause on it. Ask the user to confirm first.
+      inputs:
+        incidentId:
+          title: Incident id
+          type: string
+          required: true
+          description: The id from find-root-causes.
+  function:
+    - key: resolver
+      handler: index.resolver
+    - key: onTicket
+      handler: index.onTicket
+    - key: locateTickets
+      handler: index.locateTickets
+    - key: findRootCauses
+      handler: index.findRootCauses
+    - key: routeIncident
+      handler: index.routeIncident
+    - key: repeatFailures
+      handler: index.repeatFailures
+    - key: linkDuplicates
+      handler: index.linkDuplicates
+resources:
+  - key: main
+    path: static/sitemind
+  - key: agent-prompt
+    path: prompts
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+    - read:servicedesk-request
+    - read:cmdb-object:jira
+    - write:cmdb-object:jira
+    - read:cmdb-schema:jira
+    - read:cmdb-type:jira
+  content:
+    styles:
+      - unsafe-inline
+app:
+  id: ari:cloud:ecosystem::app/REPLACE-AFTER-forge-register
+  runtime:
+    name: nodejs24.x
