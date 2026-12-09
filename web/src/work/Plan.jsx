@@ -127,6 +127,8 @@ function Planner() {
 
             {top && <Precedent c={c} p={result.precedents[0]} e={top} others={result.precedents.slice(1)} team={team(top.team)} poc={person(top.poc)} />}
 
+            <Board c={c} result={result} items={items} person={person} team={team} />
+
             {result.warnings.length > 0 && (
               <div className="warnings">
                 {result.warnings.map((w, i) => <div key={i} className="warn"><span>Availability</span>{w.text}</div>)}
@@ -135,7 +137,7 @@ function Planner() {
 
             {result.epics.map((e, ei) => (
               <div className="epic" key={ei}>
-                <div className="epic-head"><span className="tag">Epic</span><b>{e.title}</b><span className="muted">{items.filter(i => i.epic === ei).reduce((a, i) => a + i.points, 0)} pts</span></div>
+                <div className="epic-head"><span className="epic-dot" style={{ background: EPIC_COLORS[ei % EPIC_COLORS.length] }} /><span className="tag">Epic {ei + 1}</span><b>{e.title}</b><span className="muted">{items.filter(i => i.epic === ei).reduce((a, i) => a + i.points, 0)} pts</span></div>
                 {items.filter(i => i.epic === ei).map(it => (
                   <div className={`story ${it.manual ? 'manual' : ''}`} key={it.id}>
                     <div className="story-main">
@@ -185,6 +187,43 @@ function Planner() {
           </>
         )}
       </section>
+    </div>
+  );
+}
+
+const EPIC_COLORS = ['#8fd3ff', '#4be3ac', '#e28bff', '#ffb547', '#ff8a7a', '#b4c7ff'];
+
+// who does what, when: one lane per person, one column per sprint, a chip per story
+function Board({ c, result, items, person, team }) {
+  const ids = [...new Set(items.map(i => i.assignee).filter(Boolean))];
+  const cols = result.sprints.length ? result.sprints : [{ name: 'Sprint 1' }];
+  const load = id => items.filter(i => i.assignee === id).reduce((a, i) => a + i.points, 0);
+  return (
+    <div className="board">
+      <div className="board-row board-headrow" style={{ gridTemplateColumns: `220px repeat(${cols.length}, 1fr)` }}>
+        <span className="lbl">Who</span>
+        {cols.map(s => <span key={s.name} className="lbl">{s.name}{s.from ? ` · ${fmt(s.from)}–${fmt(s.to)}` : ''}</span>)}
+      </div>
+      {ids.map(id => {
+        const p = person(id), t = team(p.team), mine = items.filter(i => i.assignee === id);
+        return (
+          <div key={id} className="board-row" style={{ gridTemplateColumns: `220px repeat(${cols.length}, 1fr)` }}>
+            <div className="lane-who">
+              <Avatar name={p.name} team={t} size={26} />
+              <div><b>{p.name}</b><span>{load(id)} pts · {p.role}</span></div>
+            </div>
+            {cols.map((_, si) => (
+              <div key={si} className="lane-cell">
+                {mine.filter(i => (i.sprint ?? 0) === si).map(i => (
+                  <span key={i.id} className="chipx" style={{ '--e': EPIC_COLORS[i.epic % EPIC_COLORS.length], flexGrow: i.points }} title={`${i.title} · ${i.points} pts`}>
+                    <b>{i.points}</b>{i.title}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 }
