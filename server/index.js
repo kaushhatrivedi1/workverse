@@ -69,6 +69,40 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': file.endsWith('.jpg') ? 'image/jpeg' : 'image/png', 'cache-control': 'max-age=3600' });
     return fs.createReadStream(file).pipe(res);
   }
+  // phone room scans: raw file upload, stored next to the site, placement kept in site.scans
+  const SCAN_TYPES = { glb: 'model/gltf-binary', gltf: 'model/gltf+json', obj: 'text/plain', usdz: 'model/vnd.usdz+zip', ply: 'application/octet-stream' };
+  if (url.pathname === '/api/scan') {
+    const site = safe(url.searchParams.get('site')), room = safe(url.searchParams.get('room'));
+    const dir = path.join(sitesDir, `${site}-scans`);
+    try {
+      if (req.method === 'GET') {
+        const file = path.join(dir, safe(url.searchParams.get('file')));
+        if (!fs.existsSync(file)) return json(res, 404, { error: 'no scan' });
+        res.writeHead(200, { 'content-type': SCAN_TYPES[file.split('.').pop()] ?? 'application/octet-stream' });
+        return fs.createReadStream(file).pipe(res);
+      }
+      const s = loadSite(site);
+      s.scans ??= {};
+      if (req.method === 'POST') {
+        const ext = safe(url.searchParams.get('ext')).toLowerCase();
+        if (!SCAN_TYPES[ext]) return json(res, 400, { error: `Unsupported scan type .${ext}. Use USDZ, GLB, glTF, OBJ or PLY.` });
+        const chunks = [];
+        let size = 0;
+        for await (const c of req) { size += c.length; if (size > 150e6) return json(res, 413, { error: 'Scan is over 150 MB' }); chunks.push(c); }
+        fs.mkdirSync(dir, { recursive: true });
+        const file = `${room}.${ext}`;
+        fs.writeFileSync(path.join(dir, file), Buffer.concat(chunks));
+        s.scans[room] = { file, format: ext, url: `/api/scan?site=${site}&file=${file}`, rotationY: 0, scale: null, offset: [0, 0], name: safe(url.searchParams.get('name') ?? file), added: new Date().toISOString() };
+      } else if (req.method === 'PATCH') {
+        const body = await readBody(req);
+        if (!s.scans[room]) return json(res, 404, { error: 'no scan' });
+        Object.assign(s.scans[room], body.remove ? {} : body);
+        if (body.remove) { fs.rmSync(path.join(dir, s.scans[room].file), { force: true }); delete s.scans[room]; }
+      }
+      fs.writeFileSync(siteFile(site), JSON.stringify(s));
+      return json(res, 200, { scans: s.scans });
+    } catch (e) { console.error(e); return json(res, 500, { error: e.message }); }
+  }
   const handler = routes[`${req.method} ${url.pathname}`];
   if (!handler) return json(res, 404, { error: 'not found' });
   try {

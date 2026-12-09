@@ -53,7 +53,14 @@ export async function applyIncident({ incident, techName }) {
   }
   const text = `Sitemind: ${incident.tickets.length} tickets share one root cause: ${incident.title}. ${incident.why}.${techName ? ` Routed to ${techName}.` : ''}`;
   await jira(`/rest/api/3/issue/${incident.primary}/comment`, { method: 'POST', body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } }) });
-  return { linked: incident.duplicates.length, commentedOn: incident.primary };
+  // assign the first report to the routed technician if they have a Jira account
+  let assigned = null;
+  if (techName) {
+    const users = await jira(`/rest/api/3/user/search?query=${encodeURIComponent(techName)}`);
+    const u = users.find(x => x.accountType === 'atlassian' && x.displayName === techName) ?? null;
+    if (u) { await jira(`/rest/api/3/issue/${incident.primary}/assignee`, { method: 'PUT', body: JSON.stringify({ accountId: u.accountId }) }); assigned = techName; }
+  }
+  return { linked: incident.duplicates.length, commentedOn: incident.primary, assigned };
 }
 
 export async function createIssue({ summary, description, footer, priority }) {
