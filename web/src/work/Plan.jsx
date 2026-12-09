@@ -1,0 +1,251 @@
+// The hero: paste a spec, get a staffed and scheduled plan with a precedent from history, review it,
+// approve it. Nothing is written anywhere until Approve.
+import { useMemo, useState } from 'react';
+import { plan as makePlan } from '../../../brain/planner.js';
+import { addDays } from '../../../brain/company.js';
+import { Shell, Avatar } from './Shell.jsx';
+import { company, useCompany } from './store.js';
+
+const SAMPLES = {
+  'Apple Pay checkout': `Apple Pay and Google Pay in web checkout
+
+We want customers to pay with Apple Pay and Google Pay on the web checkout to raise conversion on mobile browsers.
+
+## Checkout UI
+- Show wallet buttons above the card form when the browser supports them
+- Pre-fill the shipping address from the wallet
+- Handle cancel and failure states with clear messages
+
+## Payments API
+- Add a wallet token endpoint to the payments API with idempotency keys
+- Store the wallet type on the payment record (database migration)
+- Webhook handling for wallet refunds
+
+## Analytics
+- Track wallet button impressions and conversion in the analytics warehouse`,
+  'SSO for admins': `Single sign-on for the admin console
+
+Enterprise customers need their admins to log in with their own identity provider.
+
+Login:
+- Support SAML and OIDC login for the admin console
+- Enforce SSO per organization and block password login when it is on
+- Session timeout and forced logout from the identity provider
+
+Admin settings:
+- Settings page to upload IdP metadata and test the connection
+- Audit log of every SSO login and settings change`,
+  'Offline drafts on mobile': `Offline drafts in the mobile app
+
+Field users lose work when the connection drops. Drafts should save on the phone and sync later.
+
+- Save drafts locally on iOS and Android
+- Sync drafts when the connection returns, with conflict resolution
+- Show a clear offline banner and sync status
+- Push notification when a sync fails`,
+};
+
+const fmt = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+export default function PlanPage() {
+  return <Shell active="plan"><Planner /></Shell>;
+}
+
+function Planner() {
+  const c = useCompany();
+  const [spec, setSpec] = useState(SAMPLES['Apple Pay checkout']);
+  const [result, setResult] = useState(null);
+  const [overrides, setOverrides] = useState({});
+  const [stage, setStage] = useState(null);
+  const [approved, setApproved] = useState(null);
+  const team = id => c.teams.find(t => t.id === id);
+  const person = id => c.people.find(p => p.id === id);
+
+  function run() {
+    setApproved(null); setOverrides({}); setResult(null);
+    // the work is instant; the staged reveal just lets you read what it is doing
+    const steps = ['Reading the spec', 'Searching a year of features for a precedent', 'Checking skills, workload and leave', 'Packing sprints and assigning'];
+    steps.forEach((s, i) => setTimeout(() => setStage(s), i * 320));
+    setTimeout(() => { setResult(makePlan(c, spec)); setStage(null); }, steps.length * 320);
+  }
+
+  const items = useMemo(() => result?.items.map(it => ({ ...it, assignee: overrides[it.id] ?? it.assignee, manual: !!overrides[it.id] })) ?? [], [result, overrides]);
+  const top = result?.precedents[0] && c.epics.find(e => e.id === result.precedents[0].id);
+
+  function approve() {
+    const writes = writesFor(c, result, items, top);
+    company.update(s => {
+      const T = s.teams.find(t => t.id === (top?.team ?? 'pay'));
+      const n = Math.max(...s.epics.filter(e => e.team === T.id).map(e => +e.key.split('-')[1])) + 11;
+      const key = `${T.key}-${n}`;
+      s.epics.push({
+        id: key, key, title: result.title, team: T.id, components: top?.components ?? [], keywords: result.spec.toLowerCase().split(/\W+/).filter(w => w.length > 3).slice(0, 30),
+        poc: items[0]?.assignee ?? s.people[0].id, members: [...new Set(items.map(i => i.assignee).filter(Boolean))],
+        start: s.now, due: result.sprints.at(-1)?.to ?? addDays(s.now, 14), end: null, outcome: 'in-progress',
+        stories: items.length, done: 0, points: items.reduce((a, i) => a + i.points, 0), fresh: true,
+        github: { repo: T.repo, issue: null, title: `Release branch for ${key}`, url: null }, branch: `release/${key.toLowerCase()}`, prs: 0,
+        confluence: { space: T.name.toUpperCase().slice(0, 4), title: result.confluence.title, headings: result.confluence.sections.map(x => x.heading) },
+        dependsOn: top ? [top.id] : [],
+      });
+      for (const it of items) if (it.assignee && it.sprint === 0) s.open.push({ id: `${key}-${it.id}`, epic: key, title: it.title, assignee: it.assignee, points: it.points });
+      s.plans.push({ key, title: result.title, at: new Date().toISOString(), writes: writes.length });
+      setApproved({ key, writes });
+      return s;
+    });
+  }
+
+  return (
+    <div className="plan-page">
+      <section className="spec-pane">
+        <p className="eyebrow">New plan</p>
+        <h2 className="serif">Your spec goes in. A staffed, scheduled plan comes out.</h2>
+        <div className="samples">{Object.keys(SAMPLES).map(k => <button key={k} className="pill" onClick={() => { setSpec(SAMPLES[k]); setResult(null); }}>{k}</button>)}</div>
+        <textarea value={spec} onChange={e => setSpec(e.target.value)} spellCheck={false} placeholder="Paste a feature spec, a Confluence page or a bug report…" />
+        <button className="btn big" onClick={run} disabled={!spec.trim() || !!stage}>{stage ? 'Planning…' : result ? 'Plan again' : 'Plan this'}</button>
+        <p className="muted small">Reads {c.epics.length} past features and {c.people.filter(p => p.active).length} people. Nothing is created until you approve.</p>
+      </section>
+
+      <section className="plan-pane">
+        {!result && !stage && <Idle c={c} />}
+        {stage && <div className="stage"><div className="boot-mark" /><b>{stage}</b></div>}
+        {result && (
+          <>
+            <div className="plan-head">
+              <div>
+                <p className="eyebrow">Draft plan</p>
+                <h2>{result.title}</h2>
+                {result.summary && <p className="dim">{result.summary}</p>}
+              </div>
+              <div className="totals">
+                <span><b>{result.epics.length}</b>epics</span>
+                <span><b>{items.length}</b>stories</span>
+                <span><b>{items.reduce((a, i) => a + i.points, 0)}</b>points</span>
+                <span><b>{new Set(items.map(i => i.assignee)).size}</b>people</span>
+                <span><b>{result.sprints.length}</b>{result.sprints.length === 1 ? 'sprint' : 'sprints'}</span>
+              </div>
+            </div>
+
+            {top && <Precedent c={c} p={result.precedents[0]} e={top} others={result.precedents.slice(1)} team={team(top.team)} poc={person(top.poc)} />}
+
+            {result.warnings.length > 0 && (
+              <div className="warnings">
+                {result.warnings.map((w, i) => <div key={i} className="warn"><span>Availability</span>{w.text}</div>)}
+              </div>
+            )}
+
+            {result.epics.map((e, ei) => (
+              <div className="epic" key={ei}>
+                <div className="epic-head"><span className="tag">Epic</span><b>{e.title}</b><span className="muted">{items.filter(i => i.epic === ei).reduce((a, i) => a + i.points, 0)} pts</span></div>
+                {items.filter(i => i.epic === ei).map(it => (
+                  <div className={`story ${it.manual ? 'manual' : ''}`} key={it.id}>
+                    <div className="story-main">
+                      <div className="story-title">{it.title}</div>
+                      <div className="story-meta">
+                        {it.skills.map(s => <span className="skill" key={s}>{s}</span>)}
+                        <span className="pts">{it.points} pt</span>
+                        {it.sprint != null && <span className="sprint">{result.sprints[it.sprint]?.name ?? `Sprint ${it.sprint + 1}`}</span>}
+                      </div>
+                      <details><summary>Acceptance criteria</summary><ul>{it.acceptance.map((a, i) => <li key={i}>{a}</li>)}</ul></details>
+                    </div>
+                    <div className="story-who">
+                      <Avatar name={person(it.assignee)?.name ?? '?'} team={team(person(it.assignee)?.team)} />
+                      <div>
+                        <select value={it.assignee ?? ''} onChange={ev => setOverrides(o => ({ ...o, [it.id]: ev.target.value }))}>
+                          {c.people.filter(p => p.active).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                        <div className="why">{it.manual ? 'Changed by you' : it.reason}</div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
+
+            <div className="sprints">
+              {result.sprints.map(s => (
+                <div className="sprint-card" key={s.name}><b>{s.name}</b><span>{fmt(s.from)} – {fmt(s.to)}</span><span className="muted">{s.points} pts</span></div>
+              ))}
+            </div>
+
+            <ConfluenceDraft page={result.confluence} />
+
+            <div className="approve-bar">
+              {approved ? (
+                <div className="approved">
+                  <b>Approved as {approved.key}.</b> {approved.writes.length} changes recorded for this demo company. In the Forge app the same Approve writes them to Jira, Confluence and GitHub. <a href={`#city/${approved.key}`}>See it rise in the City →</a>
+                  <ul>{approved.writes.map((w, i) => <li key={i}><span className="tag">{w.where}</span>{w.what}</li>)}</ul>
+                </div>
+              ) : (
+                <>
+                  <span className="muted">Nothing has been written yet. Change any assignee above, then approve.</span>
+                  <button className="btn big" onClick={approve}>Approve and create</button>
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function writesFor(c, result, items, top) {
+  const people = new Set(items.map(i => i.assignee));
+  return [
+    { where: 'Jira', what: `${result.epics.length} epics and ${items.length} stories with estimates and acceptance criteria` },
+    { where: 'Jira', what: `${result.sprints.length} ${result.sprints.length === 1 ? 'sprint' : 'sprints'} filled, ${people.size} assignees set` },
+    ...(top ? [{ where: 'Jira', what: `“Relates to” link to ${top.key} ${top.title}` }] : []),
+    { where: 'Confluence', what: `Draft page “${result.confluence.title}”${top ? ` in the structure of “${top.confluence.title}”` : ''}` },
+    { where: 'GitHub', what: `Issue for the release branch in ${top ? top.github.repo : 'the team repo'}` },
+  ];
+}
+
+function Precedent({ c, p, e, others, team, poc }) {
+  const members = e.members.map(id => c.people.find(x => x.id === id)).filter(Boolean);
+  return (
+    <div className="precedent">
+      <div className="prec-top">
+        <span className="eyebrow">Closest past feature</span>
+        <a className="btn ghost sm" href={`#city/${e.id}`}>Show in City</a>
+      </div>
+      <h3><span className="key">{e.key}</span> {e.title}</h3>
+      <p className="dim">{p.why}. Shipped {e.outcome === 'late' ? 'late' : e.outcome === 'on-time' ? 'on time' : e.outcome} by {team.name}, {fmtRange(e)}.</p>
+      <div className="prec-grid">
+        <div><span className="lbl">Point of contact</span><div className="row"><Avatar name={poc.name} team={team} size={24} />{poc.name}{!poc.active && <em> (left)</em>}</div></div>
+        <div><span className="lbl">Team</span><div className="row">{members.map(m => <Avatar key={m.id} name={m.name} team={team} size={22} />)}</div></div>
+        <div><span className="lbl">GitHub</span><a href={e.github.url} target="_blank" rel="noreferrer" className="mono">{e.github.repo}#{e.github.issue}</a><div className="mono small">{e.branch}</div></div>
+        <div><span className="lbl">Confluence</span><span>{e.confluence.title}</span></div>
+      </div>
+      {others.length > 0 && <p className="muted small">Also similar: {others.map(o => o.title).join(', ')}</p>}
+    </div>
+  );
+}
+const fmtRange = e => `${fmt(e.start)} – ${e.end ? fmt(e.end) : 'now'}`;
+
+function ConfluenceDraft({ page }) {
+  return (
+    <details className="confluence">
+      <summary><span className="tag">Confluence draft</span><b>{page.title}</b>{page.basedOn && <span className="muted"> · same structure as “{page.basedOn.title}”</span>}</summary>
+      <div className="page">
+        {page.sections.map(s => <div key={s.heading}><h4>{s.heading}</h4><p>{s.body}</p></div>)}
+      </div>
+    </details>
+  );
+}
+
+function Idle({ c }) {
+  const recent = [...c.epics].sort((a, b) => b.start.localeCompare(a.start)).slice(0, 4);
+  return (
+    <div className="idle">
+      <p className="eyebrow">How it plans</p>
+      <ol>
+        <li><b>Breaks the spec down</b> into epics and stories, each with the skills it needs, an estimate and acceptance criteria.</li>
+        <li><b>Remembers.</b> Finds the past feature most like this one, with its point of contact, team, GitHub release branch and Confluence spec.</li>
+        <li><b>Staffs it.</b> Scores people on skill, workload, leave and whether they built the precedent. Every pick has a reason.</li>
+        <li><b>Waits for you.</b> Nothing reaches Jira, Confluence or GitHub until you approve.</li>
+      </ol>
+      <p className="eyebrow">Recently built here</p>
+      <div className="recent">{recent.map(e => <a key={e.id} href={`#city/${e.id}`}><span className="key">{e.key}</span>{e.title}</a>)}</div>
+    </div>
+  );
+}
