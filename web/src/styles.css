@@ -484,6 +484,7 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .people-search input { width: 360px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 10px 14px; color: var(--text); font: inherit; font-size: 14px; outline: none; }
 .people-search input:focus { border-color: var(--edge-2); }
 .team { display: flex; flex-direction: column; }
+.team > h3 { order: -1; }
 .person.miss { opacity: .28; }
 .person.hit { border-color: var(--edge-2); }
 .person { position: relative; }
