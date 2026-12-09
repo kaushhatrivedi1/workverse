@@ -106,6 +106,7 @@ function SiteView({ id }) {
       )}
       <Timeline analysis={analysis} time={time} onTime={setTime} />
       <Legend />
+      <div className="nav-hint" aria-hidden><span><kbd>Scroll</kbd> zoom</span><span><kbd>Drag</kbd> rotate</span><span><kbd>Right-drag</kbd> or <kbd>Shift</kbd>+drag move</span><span><kbd>←</kbd><kbd>→</kbd> pan</span></div>
       <footer className="credit">{site.source}</footer>
     </div>
   );

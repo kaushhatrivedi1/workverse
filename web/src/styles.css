@@ -283,3 +283,7 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .legend i { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }
 .legend .lit i { width: 6px; height: 8px; border-radius: 1px; background: #ffd29a; color: #ffd29a; }
 @media (max-width: 1200px) { .legend { display: none; } }
+
+.nav-hint { position: absolute; left: 50%; transform: translateX(-50%); top: 58px; z-index: 3; display: flex; gap: 12px; font-size: 11px; color: var(--dim); pointer-events: none; padding: 4px 12px; border-radius: 99px; background: rgba(7, 11, 17, 0.5); border: 1px solid var(--edge); }
+.nav-hint kbd { font-size: 10px; padding: 1px 4px; margin-right: 3px; color: var(--dim); }
+@media (max-width: 1300px) { .nav-hint { display: none; } }
