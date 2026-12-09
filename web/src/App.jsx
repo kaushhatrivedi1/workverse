@@ -5,6 +5,7 @@ import Inspector from './ui/Inspector.jsx';
 import Incidents from './ui/Incidents.jsx';
 import FloorStrip from './ui/FloorStrip.jsx';
 import Builder from './builder/Builder.jsx';
+import Search from './ui/Search.jsx';
 import { api } from './api.js';
 import { indexAnalysis, stateAt } from './model.js';
 
@@ -54,7 +55,7 @@ function SiteView({ id }) {
 
   return (
     <div className="app">
-      <Scene site={site} ix={ix} analysis={analysis} state={state} focus={focus} onFocus={l => { setFocus(l); setSelection(null); }} selection={selection} onSelect={select} />
+      <Scene site={site} ix={ix} analysis={analysis} state={state} time={time} focus={focus} onFocus={l => { setFocus(l); setSelection(null); }} selection={selection} onSelect={select} />
       <header className="top">
         <div className="brand">
           <Mark />
@@ -63,6 +64,7 @@ function SiteView({ id }) {
             <p>{site.address}</p>
           </div>
         </div>
+        <Search ix={ix} onSelect={select} onFocus={l => { setFocus(l); setSelection(null); }} />
         <div className="top-right">
           {sites.length > 1 && (
             <select className="site-pick" value={id} onChange={e => (location.hash = `site/${e.target.value}`)}>
@@ -75,7 +77,7 @@ function SiteView({ id }) {
       </header>
       <Incidents site={site} ix={ix} analysis={analysis} state={state} time={time} selection={selection} onSelect={select} />
       <FloorStrip site={site} ix={ix} state={state} focus={focus} onFocus={l => { setFocus(l); setSelection(null); }} />
-      <Inspector site={site} ix={ix} analysis={analysis} state={state} time={time} selection={selection} onSelect={select} onClose={() => setSelection(null)} />
+      <Inspector site={site} ix={ix} analysis={analysis} state={state} time={time} selection={selection} onSelect={select} onClose={() => setSelection(null)} onScans={scans => setSite(s => ({ ...s, scans }))} />
       {focus != null && !selection && (
         <div className="focus-hint">
           <b>{site.floors.find(f => f.level === focus)?.name}</b> · click a room to see its tickets · <kbd>Esc</kbd> to see the whole building

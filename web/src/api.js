@@ -14,6 +14,8 @@ export const api = FORGE ? {
   label: () => Promise.reject(new Error('AI labels run in the local app for now')),
   apply: body => invoke('apply', body),
   planImage: (site, key) => invoke('planImage', { site, key }),
+  uploadScan: () => Promise.reject(new Error('Attach scans in the web app; they sync to Jira on the next build')),
+  placeScan: () => Promise.reject(new Error('Not available inside Jira yet')),
 } : {
   health: () => fetch('/api/health').then(j),
   sites: () => fetch('/api/sites').then(j),
@@ -23,6 +25,8 @@ export const api = FORGE ? {
   label: body => post('/api/vision/label', body),
   apply: body => post('/api/jsm/apply', body),
   planImage: async () => null,
+  uploadScan: (site, room, file) => fetch(`/api/scan?site=${site}&room=${encodeURIComponent(room)}&ext=${file.name.split('.').pop()}&name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }).then(j),
+  placeScan: (site, room, patch) => fetch(`/api/scan?site=${site}&room=${encodeURIComponent(room)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) }).then(j),
 };
 
 // Plans saved inside Forge storage come back as data URLs; everything else is a normal URL.
