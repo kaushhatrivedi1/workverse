@@ -1,0 +1,142 @@
+import { useState } from 'react';
+import { CATEGORY_ICON, ago, clock } from '../model.js';
+import { api } from '../api.js';
+
+export default function Inspector({ site, ix, analysis, state, time, selection, onSelect, onClose }) {
+  if (!selection) return null;
+  let body = null;
+  if (selection.type === 'incident') body = <IncidentView ix={ix} analysis={analysis} id={selection.id} time={time} onSelect={onSelect} source={analysis.source} />;
+  if (selection.type === 'ticket') body = <TicketView ix={ix} analysis={analysis} k={selection.key} time={time} onSelect={onSelect} />;
+  if (selection.type === 'room') body = <RoomView ix={ix} analysis={analysis} state={state} id={selection.roomId} time={time} onSelect={onSelect} site={site} />;
+  if (selection.type === 'asset') body = <AssetView ix={ix} analysis={analysis} id={selection.assetId} onSelect={onSelect} />;
+  return (
+    <aside className="rail right inspector" key={JSON.stringify(selection)}>
+      <button className="close" onClick={onClose} aria-label="Close">×</button>
+      {body}
+    </aside>
+  );
+}
+
+function TicketRow({ t, time, onSelect, tag }) {
+  return (
+    <button className="trow" onClick={() => onSelect({ type: 'ticket', key: t.key, roomId: t.pin?.roomId })}>
+      <span className="mono k">{t.key}</span>
+      <span className="s">{t.summary}</span>
+      <span className="t">{tag ?? ago(time - Date.parse(t.created))}</span>
+    </button>
+  );
+}
+
+function IncidentView({ ix, analysis, id, time, onSelect, source }) {
+  const inc = analysis.incidents.find(i => i.id === id);
+  const [applied, setApplied] = useState(null);
+  if (!inc) return null;
+  const asset = inc.rootCause && ix.assets.get(inc.rootCause.assetId);
+  const tech = inc.routing?.techId && ix.techs.get(inc.routing.techId);
+  const repeat = asset && ix.repeatAssets.get(asset.id);
+  const apply = () => api.apply({ incident: inc, techName: tech?.name }).then(r => setApplied(`Linked ${r.linked} duplicates to ${r.commentedOn}`)).catch(e => setApplied(e.message));
+  return (
+    <>
+      <div className={`eyebrow ${inc.category}`}>{CATEGORY_ICON[inc.category]} incident · {inc.id}</div>
+      <h2>{asset ? asset.name : inc.title}</h2>
+      <div className="big-eq"><b>{inc.tickets.length}</b> tickets <span>→</span> <b className="hot">1</b> {asset ? 'failing asset' : 'shared cause'}</div>
+      <section>
+        <h3>Why Sitemind thinks so</h3>
+        <p>{inc.why}.</p>
+        {inc.rootCause && <div className="conf"><span style={{ width: `${inc.rootCause.confidence * 100}%` }} /><em>{Math.round(inc.rootCause.confidence * 100)}% confident</em></div>}
+        {repeat && <p className="repeat-note">{asset.key} has failed {repeat.count} times in 90 days. {repeat.why.split('; ')[1]}.</p>}
+      </section>
+      {inc.routing && (
+        <section>
+          <h3>Routed to</h3>
+          {tech ? <div className="tech"><i /><div><b>{tech.name}</b><p>{inc.routing.why.replace(tech.name + ' ', '')}</p></div></div> : <p>{inc.routing.why}</p>}
+          {inc.routing.options?.length > 1 && <p className="muted">Next closest: {inc.routing.options.slice(1).map(o => `${ix.techs.get(o.techId).name} (${o.walkM} m)`).join(', ')}</p>}
+        </section>
+      )}
+      <section>
+        <h3>Tickets · first report kept, {inc.duplicates.length} linked as duplicates</h3>
+        {inc.tickets.map((k, n) => <TicketRow key={k} t={ix.tickets.get(k)} time={time} onSelect={onSelect} tag={n === 0 ? 'primary' : 'duplicate'} />)}
+      </section>
+      <div className="actions">
+        <button className="btn" onClick={apply} disabled={source !== 'jsm'} title={source !== 'jsm' ? 'Connect JSM to write back' : ''}>Link duplicates in Jira</button>
+        {source !== 'jsm' && <span className="muted">Writes back once your JSM site is connected.</span>}
+        {applied && <span className="muted">{applied}</span>}
+      </div>
+    </>
+  );
+}
+
+function TicketView({ ix, analysis, k, time, onSelect }) {
+  const t = ix.tickets.get(k);
+  if (!t) return null;
+  const room = ix.rooms.get(t.pin?.roomId);
+  const incId = ix.incidentOf.get(k);
+  return (
+    <>
+      <div className="eyebrow">{t.key} · {t.status} · {t.priority}</div>
+      <h2>{t.summary}</h2>
+      <p className="quote">“{t.description}”</p>
+      <p className="muted">{t.reporter} · {clock(t.created)} ({ago(time - Date.parse(t.created))})</p>
+      <section>
+        <h3>Where</h3>
+        {room ? (
+          <button className="place" onClick={() => onSelect({ type: 'room', roomId: room.id })}><b>{room.name}</b><span>Level {room.level} · {room.type}</span></button>
+        ) : <p>Not placed: {t.pin.why}.</p>}
+        {room && <p className="muted">Pinned because it {t.pin.why} · {Math.round(t.pin.confidence * 100)}% confident</p>}
+      </section>
+      {incId && (
+        <section>
+          <h3>Part of</h3>
+          <button className="place fault" onClick={() => onSelect({ type: 'incident', id: incId })}><b>{analysis.incidents.find(i => i.id === incId).title}</b><span>{incId}</span></button>
+        </section>
+      )}
+    </>
+  );
+}
+
+function RoomView({ site, ix, analysis, state, id, time, onSelect }) {
+  const room = ix.rooms.get(id);
+  if (!room) return null;
+  const now = state.tickets.filter(t => t.pin?.roomId === id);
+  const history = analysis.tickets.filter(t => t.pin?.roomId === id && !now.includes(t));
+  const serving = site.assets.filter(a => a.serves?.includes(id));
+  return (
+    <>
+      <div className="eyebrow">Level {room.level} · {room.wing} wing</div>
+      <h2>{room.name}</h2>
+      <p className="muted">{room.type} · {Math.round(room.area)} m²</p>
+      <section>
+        <h3>Open now ({now.length})</h3>
+        {now.length ? now.map(t => <TicketRow key={t.key} t={t} time={time} onSelect={onSelect} />) : <p className="muted">Nothing open here.</p>}
+      </section>
+      {history.length > 0 && <section><h3>Earlier ({history.length})</h3>{history.map(t => <TicketRow key={t.key} t={t} time={time} onSelect={onSelect} />)}</section>}
+      <section>
+        <h3>Served by</h3>
+        <div className="assets">{serving.map(a => <button key={a.id} className="asset" onClick={() => onSelect({ type: 'asset', assetId: a.id })}><span className="mono">{a.key}</span>{a.name}</button>)}</div>
+      </section>
+    </>
+  );
+}
+
+function AssetView({ ix, analysis, id, onSelect }) {
+  const a = ix.assets.get(id);
+  if (!a) return null;
+  const incs = analysis.incidents.filter(i => i.rootCause?.assetId === id);
+  const repeat = ix.repeatAssets.get(id);
+  return (
+    <>
+      <div className="eyebrow">{a.type} · {a.key}</div>
+      <h2>{a.name}</h2>
+      <p className="muted">Level {a.level} · installed {a.installed} · serves {a.serves.length} rooms</p>
+      {repeat && <p className="repeat-note">Repeat failure: {repeat.why}.</p>}
+      <section>
+        <h3>Incidents caused ({incs.length})</h3>
+        {incs.length ? incs.map(i => (
+          <button key={i.id} className="trow" onClick={() => onSelect({ type: 'incident', id: i.id })}>
+            <span className="mono k">{i.id}</span><span className="s">{i.tickets.length} tickets · {i.status}</span><span className="t">{new Date(i.start).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>
+          </button>
+        )) : <p className="muted">None in the last 90 days.</p>}
+      </section>
+    </>
+  );
+}
