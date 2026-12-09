@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+import { analyze } from '../brain/agent.js';
+import { demoTickets } from '../brain/demo.js';
+const site = JSON.parse(fs.readFileSync('data/sites/dime.json'));
+const now = Date.parse('2026-12-08T20:00:00Z');
+const tickets = demoTickets(site, now);
+const t0 = Date.now();
+const a = analyze(tickets, site, { now });
+console.log('tickets', tickets.length, 'ms', Date.now() - t0, 'unpinned', a.tickets.filter(t => !t.pin.roomId).length);
+for (const i of a.incidents) console.log(i.id, i.status, i.category, i.title, i.tickets.length, 'L' + i.levels.join(','), '|', i.why, i.routing ? '→ ' + i.routing.why : '');
+console.log('repeats', a.repeats);
+console.log('loose', a.loose.length, a.loose.slice(0, 5).map(t => t.summary + ' / ' + t.category + ' / ' + t.pin.why));
