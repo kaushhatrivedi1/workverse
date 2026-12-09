@@ -96,7 +96,7 @@ function Planner() {
         dependsOn: top ? [top.id] : [],
       });
       for (const it of items) if (it.assignee && it.sprint === 0) s.open.push({ id: `${key}-${it.id}`, epic: key, title: it.title, assignee: it.assignee, points: it.points });
-      s.plans.push({ key, title: result.title, at: new Date().toISOString(), writes: writes.length });
+      s.plans.push({ key, title: result.title, at: new Date().toISOString(), writes: writes.length, spec: result.spec, points: items.reduce((a, i) => a + i.points, 0), people: new Set(items.map(i => i.assignee)).size });
       setApproved({ key, writes });
       return s;
     });
@@ -114,7 +114,7 @@ function Planner() {
       </section>
 
       <section className="plan-pane">
-        {!result && !stage && <Idle c={c} />}
+        {!result && !stage && <Idle c={c} onReopen={setSpec} />}
         {stage && <div className="stage"><div className="boot-mark" /><b>{stage}</b></div>}
         {result && (
           <>
@@ -308,7 +308,7 @@ function RiskCard({ c, result, items }) {
   );
 }
 
-function Idle({ c }) {
+function Idle({ c, onReopen }) {
   const recent = [...c.epics].sort((a, b) => b.start.localeCompare(a.start)).slice(0, 4);
   return (
     <div className="idle">
@@ -319,8 +319,31 @@ function Idle({ c }) {
         <li><b>Staffs it.</b> Scores people on skill, workload, leave and whether they built the precedent. Every pick has a reason.</li>
         <li><b>Waits for you.</b> Nothing reaches Jira, Confluence or GitHub until you approve.</li>
       </ol>
+      {c.plans?.length > 0 && <YourPlans c={c} onReopen={onReopen} />}
       <p className="eyebrow">Recently built here</p>
       <div className="recent">{recent.map(e => <a key={e.id} href={`#city/${e.id}`}><span className="key">{e.key}</span>{e.title}</a>)}</div>
     </div>
+  );
+}
+
+// plans approved in this browser, newest first; "Open spec" puts the spec back in the editor
+function YourPlans({ c, onReopen }) {
+  const ago = iso => {
+    const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+  };
+  return (
+    <>
+      <p className="eyebrow">Your approved plans</p>
+      <div className="your-plans">
+        {[...c.plans].reverse().slice(0, 5).map(p => (
+          <div key={p.key} className="yp">
+            <a href={`#city/${p.key}`}><span className="key">{p.key}</span>{p.title}</a>
+            <span className="muted small">{p.points ? `${p.points} pts · ${p.people} people · ` : ''}{ago(p.at)}</span>
+            {p.spec && <button className="btn ghost sm" onClick={() => onReopen(p.spec)}>Open spec</button>}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
