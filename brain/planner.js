@@ -291,3 +291,39 @@ export function searchPeople(company, query) {
   }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
   return new Map(scored.map((x, i) => [x.id, { rank: i + 1, score: x.score }]));
 }
+
+// How likely is this plan to slip? Plain rules, each with the reason shown to the person.
+export function risk(company, plan, items = plan.items) {
+  const reasons = [];
+  let score = 0;
+  const add = (pts, text) => { score += pts; reasons.push({ pts, text }); };
+  const total = items.reduce((a, i) => a + i.points, 0) || 1;
+
+  const prec = company.epics.find(e => e.id === plan.precedents?.[0]?.id);
+  if (prec?.outcome === 'late') add(20, `The closest past feature, ${prec.key} ${prec.title}, shipped late.`);
+  if (prec?.outcome === 'abandoned') add(30, `The closest past feature, ${prec.key} ${prec.title}, was abandoned.`);
+  if (!prec) add(10, 'Nothing like this has been built here before.');
+
+  const by = {};
+  for (const i of items) by[i.assignee] = (by[i.assignee] ?? 0) + i.points;
+  const [topId, topPts] = Object.entries(by).sort((a, b) => b[1] - a[1])[0] ?? [];
+  if (topPts / total > 0.4 && items.length > 3) {
+    const who = company.people.find(p => p.id === topId)?.name ?? 'One person';
+    add(15, `${who} carries ${Math.round((100 * topPts) / total)}% of the points.`);
+  }
+
+  const big = items.filter(i => i.points >= 8);
+  if (big.length) add(8 * big.length, `${big.length} stor${big.length === 1 ? 'y is' : 'ies are'} 8 points or more; consider splitting.`);
+
+  const unassigned = items.filter(i => !i.assignee).length;
+  if (unassigned) add(10 * unassigned, `${unassigned} stor${unassigned === 1 ? 'y has' : 'ies have'} nobody free to take it.`);
+
+  if (plan.warnings?.length) add(5 * plan.warnings.length, `${plan.warnings.length} availability warning${plan.warnings.length === 1 ? '' : 's'}.`);
+
+  const holidays = (plan.sprints ?? []).some(s => s.from <= '2026-12-31' && s.to >= '2026-12-24');
+  if (holidays) add(10, 'A sprint runs over the end-of-year holidays.');
+
+  score = Math.min(100, score);
+  const level = score >= 50 ? 'high' : score >= 25 ? 'medium' : 'low';
+  return { score, level, reasons };
+}
