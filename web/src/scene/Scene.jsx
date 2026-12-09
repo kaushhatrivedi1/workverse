@@ -5,6 +5,7 @@ import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { blueprintTexture, flatGeometry, planUVs, slabGeometry, outlineWallGeometry } from './geo.js';
 import { COLORS } from '../model.js';
+import RoomScan from './RoomScan.jsx';
 
 const LIFT = 46;
 // Animated per-floor state shared by everything that sits on a floor.
@@ -28,7 +29,7 @@ export default function Scene(props) {
   );
 }
 
-function World({ site, ix, state, focus, onFocus, selection, onSelect, analysis }) {
+function World({ site, ix, state, focus, onFocus, selection, onSelect, analysis, time }) {
   // advance floor offsets toward their targets
   useFrame((_, dt) => {
     const k = 1 - Math.exp(-dt * 5);
@@ -59,11 +60,12 @@ function World({ site, ix, state, focus, onFocus, selection, onSelect, analysis 
       ))}
       {state.tickets.filter(t => t.pin?.roomId).map(t => (
         <TicketMarker key={t.key} site={site} ticket={t} room={ix.rooms.get(t.pin.roomId)} inIncident={state.incidents.some(i => i.tickets.includes(t.key))}
-          selected={selection?.key === t.key} onSelect={onSelect} />
+          selected={selection?.key === t.key} onSelect={onSelect} fresh={time - Date.parse(t.created) < 25 * 60e3} />
       ))}
       {shown.map(i => <IncidentFX key={i.id} site={site} ix={ix} incident={i} selected={selection?.id === i.id} onSelect={onSelect} />)}
       {shown.filter(i => i.routing?.techId).map(i => <TechRoute key={i.id} site={site} ix={ix} incident={i} />)}
       {analysis.repeats.filter(r => !state.incidents.some(i => i.rootCause?.assetId === r.assetId)).map(r => <RepeatMarker key={r.assetId} site={site} asset={ix.assets.get(r.assetId)} info={r} onSelect={onSelect} />)}
+      {focus != null && <AssetLayer site={site} level={focus} ix={ix} selection={selection} onSelect={onSelect} faults={new Set(state.incidents.map(i => i.rootCause?.assetId))} />}
       <ViewOffset right={selection ? 440 : 80} />
       <Rig site={site} focus={focus} selection={selection} ix={ix} analysis={analysis} />
     </group>
@@ -126,6 +128,9 @@ function Floor({ site, floor, walls, focused, anyFocus, showRooms, heat, faultRo
           <meshStandardMaterial ref={reg(focused ? 0.92 : 0.75)} color={focused ? '#b7c9da' : '#46637e'} roughness={0.7} metalness={0.1} transparent side={THREE.DoubleSide} />
         </mesh>
       )}
+      {site.scans && floor.rooms.filter(r => site.scans[r.id]).map(r => (
+        (focused || !anyFocus) && <RoomScan key={r.id} scan={site.scans[r.id]} room={r} opacity={focused ? 1 : 0.6} />
+      ))}
       {showRooms && floor.rooms.map(r => (
         <RoomTile key={r.id} room={r} n={heat.get(r.id) ?? 0} fault={faultRooms.has(r.id)} interactive={focused}
           selected={selection?.roomId === r.id} onSelect={onSelect} />
@@ -163,8 +168,9 @@ function RoomTile({ room, n, fault, interactive, selected, onSelect }) {
   );
 }
 
-function TicketMarker({ site, ticket, room, inIncident, selected, onSelect }) {
+function TicketMarker({ site, ticket, room, inIncident, selected, onSelect, fresh }) {
   const g = useRef();
+  const pulse = useRef();
   const seed = useMemo(() => (ticket.key.charCodeAt(ticket.key.length - 1) % 10) / 10, [ticket.key]);
   const color = inIncident ? COLORS.fault : COLORS.ticket;
   const h = inIncident ? 3.4 : 2.4;
@@ -173,6 +179,7 @@ function TicketMarker({ site, ticket, room, inIncident, selected, onSelect }) {
     g.current.position.set(room.centroid[0] + (seed - 0.5) * 2.2, yOf(site, room.level) + 0.45, room.centroid[1] + (seed - 0.5) * 1.6);
     g.current.visible = (live.a[room.level] ?? 1) > 0.2;
     g.current.children[1].position.y = h + Math.sin(clock.elapsedTime * 2 + seed * 6) * 0.25;
+    if (pulse.current) { const k = (clock.elapsedTime * 0.9 + seed) % 1; pulse.current.scale.setScalar(1 + k * 6); pulse.current.material.opacity = 0.8 * (1 - k); }
   });
   if (!room) return null;
   return (
@@ -185,6 +192,12 @@ function TicketMarker({ site, ticket, room, inIncident, selected, onSelect }) {
         <octahedronGeometry args={[selected ? 0.8 : 0.5]} />
         <meshBasicMaterial color={new THREE.Color(color).multiplyScalar(selected ? 3 : 1.8)} toneMapped={false} />
       </mesh>
+      {fresh && (
+        <mesh ref={pulse} rotation-x={-Math.PI / 2} position-y={0.05}>
+          <ringGeometry args={[0.5, 0.62, 32]} />
+          <meshBasicMaterial color={color} transparent toneMapped={false} depthWrite={false} side={THREE.DoubleSide} />
+        </mesh>
+      )}
     </group>
   );
 }
@@ -291,6 +304,47 @@ function TechRoute({ site, ix, incident }) {
   );
 }
 
+const ASSET_LOOK = {
+  switch: { color: '#8FD3FF', geo: () => new THREE.BoxGeometry(1.1, 0.45, 0.7), y: 1.6 },
+  ap: { color: '#8FD3FF', geo: () => new THREE.CylinderGeometry(0.45, 0.45, 0.12, 20), y: 2.4 },
+  printer: { color: '#C9D4DE', geo: () => new THREE.BoxGeometry(0.9, 0.7, 0.7), y: 0.4 },
+  panel: { color: '#FFD27A', geo: () => new THREE.BoxGeometry(0.7, 1.4, 0.25), y: 0.75 },
+  vav: { color: '#9EE8C9', geo: () => new THREE.BoxGeometry(1.2, 0.35, 0.6), y: 2.5 },
+  ahu: { color: '#9EE8C9', geo: () => new THREE.BoxGeometry(2.6, 1.6, 1.4), y: 0.85 },
+};
+const assetGeos = {};
+
+// Everything installed on the floor you're looking at: switches, access points, panels, printers.
+function AssetLayer({ site, level, ix, selection, onSelect, faults }) {
+  const g = useRef();
+  const [hover, setHover] = useState(null);
+  const assets = useMemo(() => site.assets.filter(a => a.level === level && ASSET_LOOK[a.type]), [site, level]);
+  useFrame(() => { if (g.current) g.current.position.y = yOf(site, level) + 0.4; });
+  return (
+    <group ref={g}>
+      {assets.map(a => {
+        const look = ASSET_LOOK[a.type];
+        const geo = (assetGeos[a.type] ??= look.geo());
+        const fault = faults.has(a.id), on = selection?.assetId === a.id || hover === a.id;
+        const color = fault ? COLORS.fault : look.color;
+        return (
+          <group key={a.id} position={[a.position[0], look.y, a.position[1]]}>
+            <mesh geometry={geo} onClick={e => { e.stopPropagation(); onSelect({ type: 'asset', assetId: a.id }); }}
+              onPointerOver={e => { e.stopPropagation(); setHover(a.id); }} onPointerOut={() => setHover(null)}>
+              <meshStandardMaterial color={color} emissive={color} emissiveIntensity={fault ? 1.6 : on ? 0.9 : 0.35} roughness={0.4} metalness={0.3} />
+            </mesh>
+            {on && (
+              <Html position={[0, 1.4, 0]} center style={{ pointerEvents: 'none' }}>
+                <div className="room-tag"><b className="mono">{a.key}</b><span>{a.name}</span></div>
+              </Html>
+            )}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 function RepeatMarker({ site, asset, info, onSelect }) {
   const g = useRef();
   useFrame(({ clock }) => {
@@ -349,12 +403,21 @@ function Rig({ site, focus, selection, ix, analysis }) {
         return;
       }
     }
+    if (selection?.type === 'room') {
+      const r = ix.rooms.get(selection.roomId);
+      if (r) {
+        const y = (r.level - 1) * site.floorHeight;
+        const [x, z] = r.centroid;
+        c.setLookAt(x + 16, y + 26, z + 26, x, y + 0.5, z, true);
+        return;
+      }
+    }
     if (focus != null) {
       const y = (focus - 1) * site.floorHeight;
       c.setLookAt(46, y + 96, 92, 0, y, 6, true);
     } else if (!selection) {
       c.setLookAt(190, top * 0.95, 215, 0, top * 0.45, 0, true);
     }
-  }, [focus, selection?.type === 'incident' ? selection.id : null]);
+  }, [focus, selection?.type === 'incident' ? selection.id : null, selection?.type === 'room' ? selection.roomId : null]);
   return <CameraControls ref={ref} makeDefault smoothTime={0.7} minDistance={20} maxDistance={700} maxPolarAngle={Math.PI * 0.49} />;
 }
