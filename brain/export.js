@@ -12,7 +12,7 @@ export function toJiraCsv(plan, items, people) {
   const header = ['Issue Type', 'Summary', 'Description', 'Story Points', 'Assignee', 'Sprint', 'Epic Name', 'Epic Link', 'Labels'];
   const rows = [header];
   plan.epics.forEach(e => {
-    rows.push(['Epic', e.title, e.goal ?? '', '', '', '', e.title, '', 'sitemind']);
+    rows.push(['Epic', e.title, e.goal ?? '', '', '', '', e.title, '', 'workverse']);
   });
   items.forEach(i => {
     const epic = plan.epics[i.epic];
