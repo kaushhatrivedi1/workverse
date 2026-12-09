@@ -305,7 +305,7 @@ export function risk(company, plan, items = plan.items) {
   if (!prec) add(10, 'Nothing like this has been built here before.');
 
   const by = {};
-  for (const i of items) by[i.assignee] = (by[i.assignee] ?? 0) + i.points;
+  for (const i of items) if (i.assignee) by[i.assignee] = (by[i.assignee] ?? 0) + i.points;
   const [topId, topPts] = Object.entries(by).sort((a, b) => b[1] - a[1])[0] ?? [];
   if (topPts / total > 0.4 && items.length > 3) {
     const who = company.people.find(p => p.id === topId)?.name ?? 'One person';
