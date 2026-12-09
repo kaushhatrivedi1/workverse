@@ -480,3 +480,12 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .plan-head { position: relative; }
 .export { position: absolute; right: 0; top: -6px; display: flex; gap: 6px; }
 .export .btn { font-size: 12px; padding: 5px 10px; }
+.people-search { display: flex; gap: 12px; align-items: center; margin: -4px 0 18px; }
+.people-search input { width: 360px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 10px 14px; color: var(--text); font: inherit; font-size: 14px; outline: none; }
+.people-search input:focus { border-color: var(--edge-2); }
+.team { display: flex; flex-direction: column; }
+.team > h3 { order: -1; }
+.person.miss { opacity: .28; }
+.person.hit { border-color: var(--edge-2); }
+.person { position: relative; }
+.person .best { position: absolute; top: -9px; right: 12px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; background: var(--accent, #8fd3ff); color: #06101a; padding: 2px 8px; border-radius: 99px; }
