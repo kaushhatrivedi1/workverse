@@ -23,14 +23,13 @@ export function toJiraCsv(plan, items, people) {
   return rows.map(r => r.map(csvCell).join(',')).join('\n') + '\n';
 }
 
-export function toMarkdown(plan, items, people) {
+export function toMarkdown(plan, items, people, precedent) {
   const name = id => people.find(p => p.id === id)?.name ?? 'Unassigned';
   const pts = items.reduce((a, i) => a + i.points, 0);
   const out = [`# ${plan.title}`, ''];
   if (plan.summary) out.push(plan.summary, '');
   out.push(`${plan.epics.length} epics, ${items.length} stories, ${pts} points, ${plan.sprints.length} sprint${plan.sprints.length === 1 ? '' : 's'}.`, '');
-  const p = plan.precedents?.[0];
-  if (p) out.push(`Closest past feature: **${p.epic?.key ?? p.key} ${p.epic?.title ?? p.title}**.`, '');
+  if (precedent) out.push(`Closest past feature: **${precedent.key} ${precedent.title}**.`, '');
   plan.epics.forEach((e, ei) => {
     out.push(`## ${e.title}`, '', '| Story | Points | Who | Sprint |', '| --- | ---: | --- | --- |');
     items.filter(i => i.epic === ei).forEach(i => out.push(`| ${i.title.replace(/\|/g, '\\|')} | ${i.points} | ${name(i.assignee)} | ${plan.sprints[i.sprint ?? 0]?.name ?? ''} |`));
