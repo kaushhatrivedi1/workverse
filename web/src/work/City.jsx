@@ -21,6 +21,7 @@ function CityView({ focusId }) {
   const [playing, setPlaying] = useState(false);
   const [sel, setSel] = useState(focusId ?? null);
   const [hover, setHover] = useState(null);
+  const [onlyTeam, setOnlyTeam] = useState(null);
   useEffect(() => { if (focusId) setSel(focusId); }, [focusId]);
   useEffect(() => {
     const onKey = ev => { if (ev.key === 'Escape') setSel(null); };
@@ -44,7 +45,7 @@ function CityView({ focusId }) {
   return (
     <div className="city">
       <Canvas shadows dpr={[1, 2]} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 30, position: [118, 92, 150], near: 1, far: 2000 }} onPointerMissed={() => setSel(null)}>
-        <CityScene c={c} lots={lots} districts={districts} parks={parks} t={t} sel={sel} hover={hover} onSelect={setSel} onHover={setHover} />
+        <CityScene c={c} lots={lots} districts={districts} parks={parks} t={t} sel={sel} hover={hover} onlyTeam={onlyTeam} onSelect={setSel} onHover={setHover} />
       </Canvas>
 
       <div className="city-legend">
@@ -58,7 +59,13 @@ function CityView({ focusId }) {
           <h2 className="serif">{c.epics.length} features, {c.teams.length} teams, one year</h2>
           <p className="dim">Each district is a team. Each building is a feature: wider for more stories, taller for more effort. Click one to see who led it, its GitHub release branch and its Confluence spec.</p>
           <FindFeature c={c} onPick={setSel} />
-          <div className="team-keys">{districts.map(d => <span key={d.team.id}><i style={{ background: d.team.color }} />{d.team.name}<em>{c.epics.filter(x => x.team === d.team.id).length}</em></span>)}</div>
+          <div className="team-keys">{districts.map(d => (
+            <button key={d.team.id} className={onlyTeam === d.team.id ? 'on' : onlyTeam ? 'off' : ''} aria-pressed={onlyTeam === d.team.id}
+              onClick={() => setOnlyTeam(x => (x === d.team.id ? null : d.team.id))}>
+              <i style={{ background: d.team.color }} />{d.team.name}<em>{c.epics.filter(x => x.team === d.team.id).length}</em>
+            </button>
+          ))}</div>
+          <p className="muted small">{onlyTeam ? 'Click the team again to show everyone.' : 'Click a team to light only its district.'}</p>
           <p className="muted small">When the planner finds a precedent, its building lights up here.</p>
         </aside>
       )}

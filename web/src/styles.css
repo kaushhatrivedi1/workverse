@@ -506,3 +506,8 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .risk ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 13.5px; }
 .risk li { display: flex; gap: 10px; }
 .risk li .mono { color: var(--c); min-width: 30px; font-size: 12px; }
+.team-keys button { all: unset; display: flex; align-items: center; gap: 8px; padding: 5px 8px; margin: 0 -8px; border-radius: 8px; cursor: pointer; transition: background .15s, opacity .15s; }
+.team-keys button:hover { background: rgba(143,211,255,.07); }
+.team-keys button.on { background: rgba(143,211,255,.12); }
+.team-keys button.off { opacity: .45; }
+.team-keys button:focus-visible { outline: 1px solid var(--edge-2); }

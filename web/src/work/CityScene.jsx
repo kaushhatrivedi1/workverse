@@ -41,13 +41,13 @@ export function cityLayout(c) {
 // ---------- materials ----------
 function facadeMaterial(tint) {
   const m = new THREE.MeshStandardMaterial({ color: new THREE.Color('#b8b1a6').lerp(new THREE.Color(tint), 0.1), roughness: 0.8, metalness: 0.05 });
-  m.userData.u = { uLit: { value: 0 }, uTop: { value: 10 }, uSel: { value: 0 }, uSeed: { value: Math.random() * 10 } };
+  m.userData.u = { uLit: { value: 0 }, uTop: { value: 10 }, uSel: { value: 0 }, uSeed: { value: Math.random() * 10 }, uDim: { value: 0 } };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, m.userData.u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vNn;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz; vNn = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; varying vec3 vNn; uniform float uLit; uniform float uTop; uniform float uSel; uniform float uSeed;
+      varying vec3 vW; varying vec3 vNn; uniform float uLit; uniform float uTop; uniform float uSel; uniform float uSeed; uniform float uDim;
       float hh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uSeed) * 43758.5453); }
       float gWin = 0.0; float gLit = 0.0; float gLobby = 0.0;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -62,12 +62,14 @@ function facadeMaterial(tint) {
         float floorsLit = uLit * uTop / 1.15;
         gLit = step(fl + hh(vec2(floor(u), fl)) * 1.6, floorsLit) * step(0.38, hh(vec2(floor(u) * 1.7, fl + 3.0)));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.06, 0.09), gWin);
-      }`)
+      }
+      diffuseColor.rgb *= 1.0 - uDim * 0.7;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.08, gWin);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.7, gWin);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += gWin * gLit * vec3(1.0, 0.72, 0.42) * 0.95 + gLobby * vec3(1.0, 0.85, 0.65) * 0.45;
-      totalEmissiveRadiance += vec3(0.15, 0.4, 0.8) * uSel * 0.25;`);
+      totalEmissiveRadiance += vec3(0.15, 0.4, 0.8) * uSel * 0.25;
+      totalEmissiveRadiance *= 1.0 - uDim * 0.9;`);
   };
   return m;
 }
@@ -221,7 +223,7 @@ function tiersFor(l) {
   return [[w, h, d]];
 }
 
-function Building({ lot, t, selected, hovered, onClick, onHover }) {
+function Building({ lot, t, selected, hovered, dimmed, onClick, onHover }) {
   const { e, x, z, h } = lot;
   const facade = useMemo(() => facadeMaterial(OUTCOME[e.outcome][0]), [e.outcome]);
   const tiers = useMemo(() => tiersFor(lot), [lot]);
@@ -252,6 +254,7 @@ function Building({ lot, t, selected, hovered, onClick, onHover }) {
     u.uTop.value = h * ny;
     u.uLit.value = t >= end && e.outcome !== 'in-progress' ? e.done / e.stories : (e.done / e.stories) * Math.min(1, gr);
     u.uSel.value += ((selected ? 1 : hovered ? 0.6 : 0) - u.uSel.value) * k;
+    u.uDim.value += ((dimmed && !selected ? 1 : 0) - u.uDim.value) * k;
     const building = t >= s && (e.outcome === 'in-progress' || t < end);
     if (crane.current) { crane.current.visible = building && ny > 0.1; crane.current.position.y = h * ny; crane.current.rotation.y = st.clock.elapsedTime * 0.2 + x; }
     if (beam.current) { beam.current.visible = selected; beam.current.material.opacity = 0.14 + Math.sin(st.clock.elapsedTime * 2.5) * 0.05; }
@@ -331,7 +334,7 @@ function Sky() {
   return <mesh material={mat} scale={900} raycast={() => null}><sphereGeometry args={[1, 32, 16]} /></mesh>;
 }
 
-export default function CityScene({ c, lots, districts, parks, t, sel, hover, onSelect, onHover }) {
+export default function CityScene({ c, lots, districts, parks, t, sel, hover, onlyTeam, onSelect, onHover }) {
   return (
     <>
       <Sky />
@@ -348,7 +351,7 @@ export default function CityScene({ c, lots, districts, parks, t, sel, hover, on
       <Plaza />
       {districts.map(d => <DistrictName key={d.team.id} d={d} />)}
       {[...lots.values()].map(l => (
-        <Building key={l.e.id} lot={l} t={t} selected={sel === l.e.id} hovered={hover === l.e.id}
+        <Building key={l.e.id} lot={l} t={t} selected={sel === l.e.id} hovered={hover === l.e.id} dimmed={!!onlyTeam && l.e.team !== onlyTeam}
           onClick={() => onSelect(l.e.id)} onHover={h => onHover(h ? l.e.id : null)} />
       ))}
       <Links c={c} lots={lots} t={t} sel={sel} />
