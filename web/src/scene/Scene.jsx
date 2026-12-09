@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, ContactShadows, Environment, Html, Lightformer, Line, QuadraticBezierLine } from '@react-three/drei';
 import City from './City.jsx';
 import Interior from './Interior.jsx';
+import People from './People.jsx';
 import { EffectComposer, Bloom, Vignette, N8AO } from '@react-three/postprocessing';
 import { interiorMaterials } from './materials.js';
 import * as THREE from 'three';
@@ -198,6 +199,7 @@ function Floor({ site, floor, walls, skin, load, focused, anyFocus, showRooms, h
       )}
       {walls && focused && <FocusedWalls geometry={walls} />}
       {focused && <Interior floor={floor} faults={faultRooms} />}
+      {focused && <People floor={floor} />}
       {skin && <Facade geometry={skin} level={floor.level} height={site.floorHeight} load={load} focused={focused} anyFocus={anyFocus} />}
       {site.scans && floor.rooms.filter(r => site.scans[r.id]).map(r => (
         (focused || !anyFocus) && <RoomScan key={r.id} scan={site.scans[r.id]} room={r} opacity={focused ? 1 : 0.6} />
@@ -585,6 +587,24 @@ function Rig({ site, focus, selection, ix, analysis }) {
   }, [focus, selection?.type === 'incident' ? selection.id : null, selection?.type === 'room' ? selection.roomId : null]);
   // idle drift: with nothing open and no input for a while, the camera orbits slowly
   const idle = useRef(0);
+  // panning: right-drag (built in), Shift+drag, two-finger drag on touch, and the arrow keys
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const ACTION = c.constructor.ACTION;
+    const down = e => {
+      if (e.key === 'Shift') c.mouseButtons.left = ACTION.TRUCK;
+      if (e.target.closest?.('input, textarea, select')) return;
+      const step = Math.max(2, c.distance * 0.08);
+      const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+      const m = moves[e.key];
+      if (m) { e.preventDefault(); if (m[0]) c.truck(m[0], 0, true); else c.forward(m[1], true); idle.current = 0; }
+    };
+    const up = e => { if (e.key === 'Shift') c.mouseButtons.left = ACTION.ROTATE; };
+    addEventListener('keydown', down); addEventListener('keyup', up);
+    c.touches.two = ACTION.TOUCH_DOLLY_TRUCK;
+    return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); };
+  }, []);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;

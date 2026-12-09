@@ -47,11 +47,27 @@ function grid(poly, sx, sz, margin, rot) {
   }
   return out;
 }
+// midpoints of a room's longer walls, stepped inward, with the rotation that faces into the room
+function wallSpots(poly, minLen, inset) {
+  const ccw = (() => { let a = 0; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a += p[0] * q[1] - q[0] * p[1]; } return a > 0; })();
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < minLen) continue;
+    let nx = -(b[1] - a[1]) / len, nz = (b[0] - a[0]) / len;
+    if (!ccw) { nx = -nx; nz = -nz; }
+    const m = [(a[0] + b[0]) / 2 + nx * inset, (a[1] + b[1]) / 2 + nz * inset];
+    if (!inside(m, poly)) { nx = -nx; nz = -nz; m[0] = (a[0] + b[0]) / 2 + nx * inset; m[1] = (a[1] + b[1]) / 2 + nz * inset; }
+    if (inside(m, poly)) out.push({ p: m, rot: Math.atan2(nx, nz), len });
+  }
+  return out.sort((x, y) => y.len - x.len);
+}
 const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 
 // ---- furniture kits: parts in the kit's local frame (x across, z toward the sitter) ----
 const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const C = (rt, rb, h, s = 12) => new THREE.CylinderGeometry(rt, rb, h, s);
+const C = (rt, rb, h, s = 12, open = false) => new THREE.CylinderGeometry(rt, rb, h, s, 1, open);
 const leafGeo = new THREE.IcosahedronGeometry(0.36, 1);
 const starBase = (() => {
   const arms = [];
@@ -122,6 +138,37 @@ const KITS = {
     { g: B(0.36, 0.24, 0.3), m: 'cardboard', p: [0.26, 0.84, 0.02] },
     { g: B(0.42, 0.3, 0.34), m: 'cardboard', p: [-0.2, 1.46, 0] },
   ],
+  credenza: [
+    { g: B(1.8, 0.72, 0.45), m: 'white', p: [0, 0.38, 0] },
+    { g: B(1.84, 0.03, 0.48), m: 'wood', p: [0, 0.755, 0] },
+    { g: B(0.02, 0.6, 0.005), m: 'steel', p: [0, 0.4, 0.226] },
+    { g: C(0.07, 0.1, 0.32, 12), m: 'ceramic', p: [0.6, 0.93, 0] },
+    { g: B(0.3, 0.22, 0.2), m: 'cardboard', p: [-0.5, 0.88, 0] },
+  ],
+  whiteboard: [
+    { g: B(2.2, 1.1, 0.03), m: 'board', p: [0, 1.45, 0] },
+    { g: B(2.26, 0.04, 0.06), m: 'steel', p: [0, 0.88, 0.02] },
+  ],
+  art: [
+    { g: B(1.3, 0.85, 0.035), m: 'black', p: [0, 1.5, 0] },
+    { g: new THREE.PlaneGeometry(1.2, 0.75), m: 'canvas', p: [0, 1.5, 0.019] },
+  ],
+  rug: [{ g: new THREE.BoxGeometry(3.4, 0.012, 2.4), m: 'rug', p: [0, 0.006, 0] }],
+  lamp: [
+    { g: C(0.09, 0.11, 0.02, 14), m: 'black', p: [0, 0.77, 0] },
+    { g: C(0.012, 0.012, 0.42, 6), m: 'black', p: [0, 0.98, 0] },
+    { g: C(0.06, 0.12, 0.12, 14, true), m: 'black', p: [0, 1.2, 0.05] },
+  ],
+  // someone working at their desk, seated on the chair behind it (chair sits 0.72 m back)
+  sitter: [
+    { g: B(0.36, 0.14, 0.46), m: 'tint', tint: 'pants', p: [0, 0.55, 0.52] },
+    { g: B(0.3, 0.45, 0.12), m: 'tint', tint: 'pants', p: [0, 0.27, 0.32] },
+    { g: new THREE.CapsuleGeometry(0.19, 0.36, 4, 10), m: 'tint', tint: 'shirt', p: [0, 0.98, 0.68], s: [1, 1, 0.62], rx: -0.08 },
+    { g: new THREE.CapsuleGeometry(0.05, 0.32, 3, 6), m: 'tint', tint: 'shirt', p: [-0.22, 0.95, 0.45], rx: 1.2 },
+    { g: new THREE.CapsuleGeometry(0.05, 0.32, 3, 6), m: 'tint', tint: 'shirt', p: [0.22, 0.95, 0.45], rx: 1.2 },
+    { g: new THREE.SphereGeometry(0.112, 14, 10), m: 'tint', tint: 'skin', p: [0, 1.45, 0.66] },
+    { g: new THREE.SphereGeometry(0.119, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), m: 'tint', tint: 'hair', p: [0, 1.47, 0.68] },
+  ],
   light: [{ g: new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), m: 'glow', p: [0, 0.03, 0] }],
 };
 
@@ -150,25 +197,49 @@ function layout(rooms, faults) {
         for (const [n, p] of spots.entries()) {
           const flip = n % 2 ? Math.PI : 0;
           put('desk', p, rot + flip, bad);
+          if (hash(`${r.id}${n}`) > 0.55) put('lamp', local(p, rot + flip, -0.62, -0.22), rot + flip + 0.5);
           put('chair', local(p, rot + flip, 0, 0.72), rot + flip);
+          if (hash(`${r.id}s${n}`) < 0.6) put('sitter', p, rot + flip, hash(`${r.id}p${n}`));
         }
         if (!spots.length && r.area > 6) { put('desk', r.centroid, rot, bad); put('chair', local(r.centroid, rot, 0, 0.72), rot); }
       }
+      const walls = wallSpots(r.polygon, 2.6, 0.3);
+      if (meeting && walls[0]) put('whiteboard', [walls[0].p[0], walls[0].p[1]], walls[0].rot);
+      else if (walls[1] && r.area > 12) {
+        const w = walls.find(x => grid(r.polygon, 1.7, 3.2, 1.1, rot).every(q => Math.hypot(q[0] - x.p[0], q[1] - x.p[1]) > 1.4));
+        if (w) put('credenza', w.p, w.rot);
+      }
+      const flush = wallSpots(r.polygon, 2.6, 0.06);
+      const artWall = flush[flush.length > 3 ? 3 : 2];
+      if (artWall && h > 0.3) put('art', artWall.p, artWall.rot);
       const corner = grid(r.polygon, Math.max(1, b.w - 1.4), Math.max(1, b.d - 1.4), 0.45, 0)[0];
       if (corner && h > 0.4) put('plant', corner, 0);
     } else if (r.type === 'hall') {
       put('reception', r.centroid, rot);
-      for (const p of grid(r.polygon, 6.5, 6.5, 2.4, rot)) if (Math.hypot(p[0] - r.centroid[0], p[1] - r.centroid[1]) > 3.5) put('sofa', p, rot + (hash(`${p}`) > 0.5 ? Math.PI : 0));
+      for (const w of wallSpots(r.polygon, 4, 0.06).slice(0, 4)) put('art', w.p, w.rot);
+      for (const p of grid(r.polygon, 6.5, 6.5, 2.4, rot)) if (Math.hypot(p[0] - r.centroid[0], p[1] - r.centroid[1]) > 3.5) {
+        const f = rot + (hash(`${p}`) > 0.5 ? Math.PI : 0);
+        put('rug', local(p, f, 0, 0.6), f);
+        put('sofa', p, f);
+      }
       for (const p of grid(r.polygon, 4.5, 4.5, 0.6, rot)) if (edgeDist(p, r.polygon) < 1.3) put('plant', p, 0);
     } else if (r.type === 'service') {
       for (const p of grid(r.polygon, 1.15, 1.6, 0.4, rot).slice(0, 6)) put('shelf', p, rot);
     } else if (r.type === 'corridor') {
+      for (const w of wallSpots(r.polygon, 7, 0.06).slice(0, 2)) put('art', w.p, w.rot);
       const ps = grid(r.polygon, 9, 9, 0.35, rot);
       for (const p of ps.filter((_, i) => i % 2 === 0)) put('plant', p, 0);
     }
   }
   return items;
 }
+
+const PALETTE = {
+  shirt: ['#2f4a6d', '#e8e4dc', '#7a2f35', '#3e6b57', '#c9a36a', '#4b4f58', '#8fb3d9', '#d97a4a', '#1f2328', '#b84d6e'],
+  pants: ['#22262c', '#39424f', '#5a4a3a', '#2c3a52', '#6b6f75'],
+  skin: ['#f1c9a5', '#d9a67c', '#b57b52', '#8d5a3b', '#5e3a26', '#e8b896'],
+  hair: ['#1b1512', '#3b2a1e', '#6b4a2b', '#b08a5a', '#2a2a2a', '#8a8a8a'],
+};
 
 // One InstancedMesh per kit part, with the placement and part transforms composed.
 function Part({ part, items, mats }) {
@@ -178,11 +249,14 @@ function Part({ part, items, mats }) {
     if (!m) return;
     const P = new THREE.Matrix4().compose(new THREE.Vector3(...part.p), new THREE.Quaternion().setFromEuler(new THREE.Euler(part.rx ?? 0, 0, 0)), new THREE.Vector3(...(part.s ?? [1, 1, 1])));
     const o = new THREE.Object3D();
-    items.forEach(([, x, z, rot], i) => {
+    const col = new THREE.Color();
+    items.forEach(([, x, z, rot, v], i) => {
       o.position.set(x, 0, z); o.rotation.set(0, rot, 0); o.updateMatrix();
       m.setMatrixAt(i, o.matrix.clone().multiply(P));
+      if (part.tint) { const pal = PALETTE[part.tint]; m.setColorAt(i, col.set(pal[Math.floor(((v * 9973) % 1) * pal.length)])); }
     });
     m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
     m.computeBoundingSphere();
   }, [items, part]);
   return <instancedMesh ref={ref} args={[part.g, mats, items.length]} castShadow={false} raycast={() => null} />;

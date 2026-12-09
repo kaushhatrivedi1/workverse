@@ -117,6 +117,39 @@ function glow(ctx, n) {
   ctx.fillRect(0, 0, n, n);
 }
 
+// abstract print for the walls: soft colour fields, the kind of art offices actually hang
+function print(ctx, n) {
+  const r = rng(41);
+  const bg = ['#e9e1d3', '#dfe6e8', '#efe6dc'][Math.floor(r() * 3)];
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, n, n);
+  const cs = ['#c4673f', '#2f5d7c', '#d9b25f', '#6f8f6a', '#9a3d4f', '#3c3f46'];
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = cs[Math.floor(r() * cs.length)];
+    ctx.globalAlpha = 0.65 + r() * 0.35;
+    const x = r() * n * 0.8, y = r() * n * 0.8, w = n * (0.15 + r() * 0.4), h = n * (0.1 + r() * 0.35);
+    if (r() > 0.5) ctx.fillRect(x, y, w, h); else { ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+}
+// whiteboard with a meeting's leftovers
+function board(ctx, n) {
+  ctx.fillStyle = '#f7f8f8'; ctx.fillRect(0, 0, n, n);
+  ctx.strokeStyle = '#2f6fb3'; ctx.lineWidth = 3;
+  ctx.strokeRect(n * 0.08, n * 0.2, n * 0.25, n * 0.18);
+  ctx.strokeRect(n * 0.45, n * 0.2, n * 0.25, n * 0.18);
+  ctx.beginPath(); ctx.moveTo(n * 0.33, n * 0.29); ctx.lineTo(n * 0.45, n * 0.29); ctx.stroke();
+  ctx.strokeStyle = '#c23b3b';
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(n * 0.1, n * (0.55 + i * 0.09)); ctx.lineTo(n * (0.4 + (i % 2) * 0.2), n * (0.55 + i * 0.09)); ctx.stroke(); }
+}
+// woven rug
+function rug(ctx, n) {
+  const r = rng(47);
+  ctx.fillStyle = '#8a7a66'; ctx.fillRect(0, 0, n, n);
+  ctx.strokeStyle = '#c8b89c'; ctx.lineWidth = n * 0.03;
+  ctx.strokeRect(n * 0.06, n * 0.06, n * 0.88, n * 0.88);
+  for (let i = 0; i < 4000; i++) { ctx.fillStyle = `rgba(0,0,0,${r() * 0.08})`; ctx.fillRect(r() * n, r() * n, 2, 2); }
+}
+
 let cache;
 export function interiorMaterials() {
   if (cache) return cache;
@@ -143,6 +176,10 @@ export function interiorMaterials() {
     screenOk: new THREE.MeshBasicMaterial({ map: canvasTex(256, screen(false)), toneMapped: false }),
     screenBad: new THREE.MeshBasicMaterial({ map: canvasTex(256, screen(true)), toneMapped: false }),
     glow: new THREE.MeshBasicMaterial({ map: canvasTex(128, glow), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55, toneMapped: false }),
+    tint: mk({ color: '#ffffff', roughness: 0.8 }),
+    canvas: mk({ map: canvasTex(256, print), roughness: 0.8 }),
+    board: mk({ map: canvasTex(256, board), roughness: 0.25 }),
+    rug: mk({ map: canvasTex(256, rug), roughness: 1 }),
     plaster: mk({ color: '#e7e3db', roughness: 0.92 }),
     cap: mk({ color: '#2c3138', roughness: 0.8 }),
   };
