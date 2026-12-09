@@ -102,7 +102,8 @@ export function outlineWallGeometry(rooms, footprint, thin = 0.18, thick = 0.45)
   const segs = [];
   for (const r of rooms) for (let i = 0; i < r.polygon.length; i++) segs.push([r.polygon[i], r.polygon[(i + 1) % r.polygon.length], thin]);
   for (let i = 0; i < footprint.length; i++) segs.push([footprint[i], footprint[(i + 1) % footprint.length], thick]);
-  const pos = [], nor = [], idx = [];
+  const pos = [], nor = [], tops = [], sides = [];
+  let idx = sides;
   const quad = (a, b, c, d, n) => { const o = pos.length / 3; for (const p of [a, b, c, d]) { pos.push(...p); nor.push(...n); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };
   for (const [[x0, z0], [x1, z1], t] of segs) {
     const len = Math.hypot(x1 - x0, z1 - z0);
@@ -110,7 +111,7 @@ export function outlineWallGeometry(rooms, footprint, thin = 0.18, thick = 0.45)
     const dx = (x1 - x0) / len, dz = (z1 - z0) / len, nx = -dz * t / 2, nz = dx * t / 2;
     const A = [x0 + nx, z0 + nz], B = [x1 + nx, z1 + nz], C = [x1 - nx, z1 - nz], D = [x0 - nx, z0 - nz];
     const v = (p, y) => [p[0], y, p[1]];
-    quad(v(A, 1), v(B, 1), v(C, 1), v(D, 1), [0, 1, 0]);
+    idx = tops; quad(v(A, 1), v(B, 1), v(C, 1), v(D, 1), [0, 1, 0]); idx = sides;
     quad(v(A, 0), v(B, 0), v(B, 1), v(A, 1), [-dz, 0, dx]);
     quad(v(C, 0), v(D, 0), v(D, 1), v(C, 1), [dz, 0, -dx]);
     quad(v(B, 0), v(C, 0), v(C, 1), v(B, 1), [dx, 0, dz]);
@@ -119,7 +120,10 @@ export function outlineWallGeometry(rooms, footprint, thin = 0.18, thick = 0.45)
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setIndex(idx);
+  // group 0: the cut tops (drawn dark, like a section), group 1: the wall faces
+  g.setIndex([...tops, ...sides]);
+  g.addGroup(0, tops.length, 0);
+  g.addGroup(tops.length, sides.length, 1);
   g.computeBoundingSphere();
   return g;
 }

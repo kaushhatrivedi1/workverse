@@ -3,7 +3,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, ContactShadows, Environment, Html, Lightformer, Line, QuadraticBezierLine } from '@react-three/drei';
 import City from './City.jsx';
 import Interior from './Interior.jsx';
-import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
+import { EffectComposer, Bloom, Vignette, N8AO } from '@react-three/postprocessing';
+import { interiorMaterials } from './materials.js';
 import * as THREE from 'three';
 import { blueprintTexture, flatGeometry, planUVs, slabGeometry, outlineWallGeometry } from './geo.js';
 import { COLORS } from '../model.js';
@@ -23,17 +24,35 @@ export default function Scene(props) {
       <ambientLight intensity={0.5} color="#9fbad6" />
       <directionalLight position={[-80, 160, 60]} intensity={1.4} color="#dceaff" />
       <directionalLight position={[120, 40, -100]} intensity={0.5} color="#ffb98a" />
+      <InteriorLight on={props.focus != null} />
       <Environment resolution={256} frames={1}>
         <Lightformer form="rect" intensity={1.2} color="#9cc8ff" position={[0, 40, -60]} scale={[120, 30, 1]} />
         <Lightformer form="rect" intensity={0.8} color="#ffc48a" position={[80, 10, 40]} rotation-y={-Math.PI / 2} scale={[60, 12, 1]} />
         <Lightformer form="ring" intensity={0.6} color="#ffffff" position={[-50, 60, 30]} scale={20} />
       </Environment>
       <World {...props} />
-      <EffectComposer multisampling={4}>
+      <EffectComposer multisampling={4} enableNormalPass={false}>
+        {props.focus != null && <N8AO halfRes aoRadius={1.6} distanceFalloff={0.6} intensity={2.2} color="#000000" />}
         <Bloom intensity={0.85} luminanceThreshold={0.55} luminanceSmoothing={0.2} mipmapBlur />
         <Vignette offset={0.25} darkness={0.75} />
       </EffectComposer>
     </Canvas>
+  );
+}
+
+// Office lighting for an opened floor: a bright, slightly warm fill like ceiling panels, eased in.
+function InteriorLight({ on }) {
+  const h = useRef(), d = useRef();
+  useFrame((_, dt) => {
+    const k = 1 - Math.exp(-dt * 4);
+    if (h.current) h.current.intensity += ((on ? 1.5 : 0) - h.current.intensity) * k;
+    if (d.current) d.current.intensity += ((on ? 1.1 : 0) - d.current.intensity) * k;
+  });
+  return (
+    <>
+      <hemisphereLight ref={h} args={['#fff3e2', '#4a4036', 0]} />
+      <directionalLight ref={d} position={[30, 120, 50]} color="#fff6ea" intensity={0} />
+    </>
   );
 }
 
@@ -105,8 +124,11 @@ function Facade({ geometry, level, height, load, focused, anyFocus }) {
   useFrame(({ clock }, dt) => {
     const u = mat.userData.uniforms;
     const a = live.a[level] ?? 1;
-    const target = focused ? 0.0 : anyFocus ? Math.min(a, 0.35) : 1;
-    u.uFade.value += (target - u.uFade.value) * (1 - Math.exp(-dt * 5));
+    // the opened floor keeps its outer wall, cut just above the sills, like an architectural section
+    const target = focused ? 1 : anyFocus ? Math.min(a, 0.35) : 1;
+    const k = 1 - Math.exp(-dt * 5);
+    u.uFade.value += (target - u.uFade.value) * k;
+    u.uCut.value += ((focused ? 0.56 : 1) - u.uCut.value) * k;
     u.uHeat.value = load?.heat ?? 0;
     u.uFault.value = load?.fault ?? 0;
     u.uTime.value = clock.elapsedTime;
@@ -162,15 +184,16 @@ function Floor({ site, floor, walls, skin, load, focused, anyFocus, showRooms, h
         onPointerOver={e => { e.stopPropagation(); setHover(true); }} onPointerOut={() => setHover(false)}>
         <meshStandardMaterial ref={reg(0.92)} color={hover && !focused ? '#16263a' : '#0c141e'} roughness={0.55} metalness={0.25} transparent />
       </mesh>
-      <mesh geometry={top} position-y={0.37} raycast={() => null}>
-        <meshBasicMaterial ref={reg(focused ? 0.95 : 0.55)} map={tex} transparent depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} />
+      <mesh geometry={top} position-y={0.37} raycast={() => null} visible={!focused}>
+        <meshBasicMaterial ref={reg(0.55)} map={tex} transparent depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} />
       </mesh>
       <Line points={outline} color={hover || focused ? '#cfeaff' : '#4d7a9c'} lineWidth={hover || focused ? 1.6 : 1} transparent opacity={0.9} raycast={() => null} />
-      {walls && (
+      {walls && !focused && (
         <mesh ref={wallRef} geometry={walls} position-y={0.36} scale-y={0.55} raycast={() => null}>
-          <meshStandardMaterial ref={reg(focused ? 0.92 : 0.75)} color={focused ? '#b7c9da' : '#46637e'} roughness={0.7} metalness={0.1} transparent side={THREE.DoubleSide} />
+          <meshStandardMaterial ref={reg(0.75)} color="#46637e" roughness={0.7} metalness={0.1} transparent side={THREE.DoubleSide} />
         </mesh>
       )}
+      {walls && focused && <FocusedWalls geometry={walls} />}
       {focused && <Interior floor={floor} faults={faultRooms} />}
       {skin && <Facade geometry={skin} level={floor.level} height={site.floorHeight} load={load} focused={focused} anyFocus={anyFocus} />}
       {site.scans && floor.rooms.filter(r => site.scans[r.id]).map(r => (
@@ -189,6 +212,15 @@ function Floor({ site, floor, walls, skin, load, focused, anyFocus, showRooms, h
   );
 }
 
+// The opened floor's walls: painted plaster faces with dark cut tops, rising into place.
+function FocusedWalls({ geometry }) {
+  const ref = useRef();
+  const M = interiorMaterials();
+  const mats = useMemo(() => [M.cap, M.plaster], [M]);
+  useFrame((_, dt) => { if (ref.current) ref.current.scale.y += (2.2 - ref.current.scale.y) * (1 - Math.exp(-dt * 5)); });
+  return <mesh ref={ref} geometry={geometry} material={mats} position-y={0.36} scale-y={0.4} raycast={() => null} />;
+}
+
 const FINISH = { office: ['#6b5640', 0.42], hall: ['#8a8170', 0.3], corridor: ['#3c4856', 0.35], service: ['#2a3542', 0.5] };
 
 function RoomTile({ room, n, fault, interactive, selected, onSelect }) {
@@ -198,7 +230,8 @@ function RoomTile({ room, n, fault, interactive, selected, onSelect }) {
   // quiet rooms get a floor finish by use; rooms with tickets or a failure take the status colour
   const finish = FINISH[room.type] ?? FINISH.office;
   const color = fault ? COLORS.fault : n ? COLORS.ticket : hover || selected ? '#7fb8e6' : finish[0];
-  const opacity = selected ? 0.75 : hover ? 0.55 : fault ? 0.42 : n ? 0.3 : finish[1];
+  // on the opened floor the real finishes are drawn by Interior, so quiet rooms stay clear
+  const opacity = interactive ? (selected ? 0.3 : hover ? 0.24 : fault ? 0.17 : n ? 0.15 : 0) : (selected ? 0.5 : fault ? 0.34 : n ? 0.26 : finish[1]);
   return (
     <group>
       <mesh geometry={geo} position-y={0.42}
@@ -208,6 +241,9 @@ function RoomTile({ room, n, fault, interactive, selected, onSelect }) {
         raycast={interactive ? undefined : () => null}>
         <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} toneMapped={false} />
       </mesh>
+      {interactive && (fault || n > 0) && (
+        <Line points={[...room.polygon, room.polygon[0]].map(([x, z]) => [x, 0.46, z])} color={color} lineWidth={2.2} transparent opacity={0.95} toneMapped={false} raycast={() => null} />
+      )}
       {(hover || selected) && (
         <Html position={[room.centroid[0], 3.6, room.centroid[1]]} center style={{ pointerEvents: 'none' }}>
           <div className="room-tag"><b>{room.name}</b><span>{room.type} · {Math.round(room.area)} m²{n ? ` · ${n} open` : ''}</span></div>
@@ -487,7 +523,7 @@ function Rig({ site, focus, selection, ix, analysis }) {
       if (r) {
         const y = (r.level - 1) * site.floorHeight;
         const [x, z] = r.centroid;
-        c.setLookAt(x + 16, y + 26, z + 26, x, y + 0.5, z, true);
+        c.setLookAt(x + 8, y + 10.5, z + 11, x, y + 0.9, z, true);
         return;
       }
     }
