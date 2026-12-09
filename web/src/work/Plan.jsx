@@ -4,6 +4,14 @@ import { useMemo, useState } from 'react';
 import { plan as makePlan } from '../../../brain/planner.js';
 import { addDays } from '../../../brain/company.js';
 import { Shell, Avatar } from './Shell.jsx';
+import { toJiraCsv, toMarkdown, slug } from '../../../brain/export.js';
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 import { company, useCompany } from './store.js';
 
 const SAMPLES = {
@@ -123,6 +131,7 @@ function Planner() {
                 <span><b>{new Set(items.map(i => i.assignee)).size}</b>people</span>
                 <span><b>{result.sprints.length}</b>{result.sprints.length === 1 ? 'sprint' : 'sprints'}</span>
               </div>
+              <ExportMenu result={result} items={items} people={c.people} precedent={top} />
             </div>
 
             {top && <Precedent c={c} p={result.precedents[0]} e={top} others={result.precedents.slice(1)} team={team(top.team)} poc={person(top.poc)} />}
@@ -269,6 +278,18 @@ function ConfluenceDraft({ page }) {
         {page.sections.map(s => <div key={s.heading}><h4>{s.heading}</h4><p>{s.body}</p></div>)}
       </div>
     </details>
+  );
+}
+
+function ExportMenu({ result, items, people, precedent }) {
+  const [copied, setCopied] = useState(false);
+  const md = () => toMarkdown(result, items, people, precedent);
+  return (
+    <div className="export">
+      <button className="btn ghost sm" onClick={() => download(`${slug(result.title)}.csv`, toJiraCsv(result, items, people), 'text/csv')}>Jira CSV</button>
+      <button className="btn ghost sm" onClick={() => download(`${slug(result.title)}.md`, md(), 'text/markdown')}>Markdown</button>
+      <button className="btn ghost sm" onClick={async () => { await navigator.clipboard.writeText(md()); setCopied(true); setTimeout(() => setCopied(false), 1600); }}>{copied ? 'Copied' : 'Copy'}</button>
+    </div>
   );
 }
 
