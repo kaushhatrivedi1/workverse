@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Mark } from '../App.jsx';
 import { company, useCompany } from './store.js';
 
@@ -8,13 +9,48 @@ const TABS = [
   ['site/dime', 'Site', 'Hardware and IT in the building'],
 ];
 
+const typing = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+
+// 1–4 switch tabs, ? shows the shortcuts; ignored while typing in a field
+function useShortcuts() {
+  const [help, setHelp] = useState(false);
+  useEffect(() => {
+    const onKey = e => {
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement)) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= TABS.length) { location.hash = TABS[n - 1][0]; return; }
+      if (e.key === '?') setHelp(h => !h);
+      if (e.key === 'Escape') setHelp(false);
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+  return [help, setHelp];
+}
+
 export function Nav({ active }) {
+  const [help, setHelp] = useShortcuts();
   return (
-    <nav className="nav" aria-label="Workverse">
-      {TABS.map(([href, label, hint]) => (
-        <a key={href} href={`#${href}`} className={active === href.split('/')[0] ? 'on' : ''} title={hint}>{label}</a>
-      ))}
-    </nav>
+    <>
+      <nav className="nav" aria-label="Workverse">
+        {TABS.map(([href, label, hint], i) => (
+          <a key={href} href={`#${href}`} className={active === href.split('/')[0] ? 'on' : ''} title={`${hint} (${i + 1})`}>{label}</a>
+        ))}
+      </nav>
+      {help && <Shortcuts onClose={() => setHelp(false)} />}
+    </>
+  );
+}
+
+function Shortcuts({ onClose }) {
+  const rows = [...TABS.map(([, label], i) => [String(i + 1), `Go to ${label}`]), ['Esc', 'Close a card or this panel'], ['↑ ↓ Enter', 'Pick a result in the City finder'], ['?', 'Show or hide shortcuts']];
+  return (
+    <div className="shortcuts" role="dialog" aria-label="Keyboard shortcuts" onClick={onClose}>
+      <div onClick={e => e.stopPropagation()}>
+        <p className="eyebrow">Keyboard shortcuts</p>
+        {rows.map(([k, what]) => <div key={k} className="sc-row"><kbd>{k}</kbd><span>{what}</span></div>)}
+      </div>
+    </div>
   );
 }
 
