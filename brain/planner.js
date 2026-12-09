@@ -274,3 +274,20 @@ export function workload(company) {
   for (const t of company.open) load[t.assignee] = (load[t.assignee] ?? 0) + t.points;
   return load;
 }
+
+// Who knows a skill, best first: used by the roster search. Matches skill names, roles and names.
+export function searchPeople(company, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return null;
+  const words = q.split(/[\s,]+/).filter(Boolean);
+  const scored = company.people.filter(p => p.active).map(p => {
+    let score = 0;
+    for (const w of words) {
+      for (const [k, v] of Object.entries(p.skills)) if (k.includes(w)) score += v;
+      if (p.role.toLowerCase().includes(w)) score += 1;
+      if (p.name.toLowerCase().includes(w)) score += 6;
+    }
+    return { id: p.id, score };
+  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+  return new Map(scored.map((x, i) => [x.id, { rank: i + 1, score: x.score }]));
+}
