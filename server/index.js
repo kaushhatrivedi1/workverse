@@ -1,4 +1,4 @@
-// Sitemind local API. No dependencies: node server/index.js
+// Workverse local API. No dependencies: node server/index.js
 // Tickets come from your JSM site when .env has JSM_* set; otherwise from the built-in demo generator.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -112,7 +112,7 @@ http.createServer(async (req, res) => {
     console.error(e);
     json(res, e.status ?? 500, { error: e.message });
   }
-}).listen(PORT, () => console.log(`sitemind api on http://localhost:${PORT} · tickets from ${jsmConfigured() ? 'JSM' : 'demo generator'} · vision ${visionConfigured() ? 'on' : 'off (local extraction only)'}`));
+}).listen(PORT, () => console.log(`workverse api on http://localhost:${PORT} · tickets from ${jsmConfigured() ? 'JSM' : 'demo generator'} · vision ${visionConfigured() ? 'on' : 'off (local extraction only)'}`));
 
 function loadEnv(file) {
   if (!fs.existsSync(file)) return;

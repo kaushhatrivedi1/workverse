@@ -1,4 +1,4 @@
-// Push the building into JSM Assets: an object schema "Sitemind" with Building, Floor, Room and Equipment types,
+// Push the building into JSM Assets: an object schema "Workverse" with Building, Floor, Room and Equipment types,
 // one object per floor, room and asset. Re-running updates nothing that already exists (matched by Name).
 //   node scripts/sync-assets.mjs [siteId]      (default: dime)
 // Needs JSM_SITE, JSM_EMAIL, JSM_TOKEN in .env and Assets enabled on the site.
@@ -30,7 +30,7 @@ const A = `https://api.atlassian.com/jsm/assets/workspace/${wid}/v1`;
 // schema
 const schemas = await call(`${A}/objectschema/list`);
 let schema = schemas.values.find(s => s.objectSchemaKey === 'SITE');
-schema ??= await call(`${A}/objectschema/create`, { method: 'POST', body: JSON.stringify({ name: 'Sitemind', objectSchemaKey: 'SITE', description: 'Buildings, floors, rooms and equipment from Sitemind' }) });
+schema ??= await call(`${A}/objectschema/create`, { method: 'POST', body: JSON.stringify({ name: 'Workverse', objectSchemaKey: 'SITE', description: 'Buildings, floors, rooms and equipment from Workverse' }) });
 const icons = await call(`${A}/icon/global`);
 const icon = name => (icons.find(i => i.name.toLowerCase().includes(name)) ?? icons[0]).id;
 
@@ -44,10 +44,10 @@ async function type(name, iconName, attrs, parent) {
   t.attrs = Object.fromEntries(existing.map(e => [e.name, e.id]));
   return t;
 }
-const Building = await type('Building', 'building', ['Address', 'Sitemind id']);
+const Building = await type('Building', 'building', ['Address', 'Workverse id']);
 const Floor = await type('Floor', 'floor', ['Level', 'Building']);
-const Room = await type('Room', 'room', ['Level', 'Wing', 'Room type', 'Area m2', 'Sitemind id']);
-const Equip = await type('Equipment', 'server', ['Asset key', 'Equipment type', 'Level', 'Installed', 'Serves rooms', 'Sitemind id']);
+const Room = await type('Room', 'room', ['Level', 'Wing', 'Room type', 'Area m2', 'Workverse id']);
+const Equip = await type('Equipment', 'server', ['Asset key', 'Equipment type', 'Level', 'Installed', 'Serves rooms', 'Workverse id']);
 
 async function upsert(t, name, values) {
   const q = await call(`${A}/object/aql`, { method: 'POST', body: JSON.stringify({ qlQuery: `objectTypeId = ${t.id} AND Name = "${name.replace(/"/g, '')}"` }) });
@@ -56,12 +56,12 @@ async function upsert(t, name, values) {
   return call(`${A}/object/create`, { method: 'POST', body: JSON.stringify({ objectTypeId: t.id, attributes }) });
 }
 
-await upsert(Building, site.name, { Address: site.address ?? '', 'Sitemind id': site.id });
+await upsert(Building, site.name, { Address: site.address ?? '', 'Workverse id': site.id });
 let n = 0;
 for (const f of site.floors) {
   await upsert(Floor, `${site.name} · ${f.name}`, { Level: f.level, Building: site.name });
-  for (const r of f.rooms) { await upsert(Room, `${r.name} (L${f.level})`, { Level: f.level, Wing: r.wing, 'Room type': r.type, 'Area m2': Math.round(r.area), 'Sitemind id': r.id }); n++; }
+  for (const r of f.rooms) { await upsert(Room, `${r.name} (L${f.level})`, { Level: f.level, Wing: r.wing, 'Room type': r.type, 'Area m2': Math.round(r.area), 'Workverse id': r.id }); n++; }
   process.stdout.write(`\rLevel ${f.level}: ${n} rooms synced`);
 }
-for (const a of site.assets) await upsert(Equip, `${a.key} ${a.name}`, { 'Asset key': a.key, 'Equipment type': a.type, Level: a.level, Installed: a.installed, 'Serves rooms': a.serves.length, 'Sitemind id': a.id });
-console.log(`\nDone: ${site.floors.length} floors, ${n} rooms, ${site.assets.length} pieces of equipment in Assets schema "Sitemind".`);
+for (const a of site.assets) await upsert(Equip, `${a.key} ${a.name}`, { 'Asset key': a.key, 'Equipment type': a.type, Level: a.level, Installed: a.installed, 'Serves rooms': a.serves.length, 'Workverse id': a.id });
+console.log(`\nDone: ${site.floors.length} floors, ${n} rooms, ${site.assets.length} pieces of equipment in Assets schema "Workverse".`);

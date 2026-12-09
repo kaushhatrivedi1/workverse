@@ -51,7 +51,7 @@ export async function applyIncident({ incident, techName }) {
   for (const dup of incident.duplicates) {
     await jira('/rest/api/3/issueLink', { method: 'POST', body: JSON.stringify({ type: { name: 'Duplicate' }, inwardIssue: { key: dup }, outwardIssue: { key: incident.primary } }) });
   }
-  const text = `Sitemind: ${incident.tickets.length} tickets share one root cause: ${incident.title}. ${incident.why}.${techName ? ` Routed to ${techName}.` : ''}`;
+  const text = `Workverse: ${incident.tickets.length} tickets share one root cause: ${incident.title}. ${incident.why}.${techName ? ` Routed to ${techName}.` : ''}`;
   await jira(`/rest/api/3/issue/${incident.primary}/comment`, { method: 'POST', body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } }) });
   // assign the first report to the routed technician if they have a Jira account
   let assigned = null;
