@@ -12,13 +12,15 @@ import RoomScan from './RoomScan.jsx';
 import { facadeGeometry, facadeMaterial } from './facade.js';
 
 const LIFT = 46;
+// Set when a floor was opened or closed by scrolling, so the camera stays where the user put it.
+const zoomDriven = { current: false };
 // Animated per-floor state shared by everything that sits on a floor.
 const live = { y: {}, a: {} };
 const yOf = (site, level) => (level - 1) * site.floorHeight + (live.y[level] ?? 0);
 
 export default function Scene(props) {
   return (
-    <Canvas dpr={[1, 2]} camera={{ fov: 32, near: 1, far: 2000, position: [260, 190, 300] }} gl={{ antialias: true, powerPreference: 'high-performance' }} onPointerMissed={() => props.onSelect(null)}>
+    <Canvas dpr={[1, 2]} camera={{ fov: 32, near: 0.25, far: 2000, position: [260, 190, 300] }} gl={{ antialias: true, powerPreference: 'high-performance' }} onPointerMissed={() => props.onSelect(null)}>
       <color attach="background" args={[COLORS.ink]} />
       <fog attach="fog" args={[COLORS.ink, 220, 620]} />
       <ambientLight intensity={0.5} color="#9fbad6" />
@@ -111,6 +113,7 @@ function World({ site, ix, state, focus, onFocus, selection, onSelect, analysis,
       {analysis.repeats.filter(r => !state.incidents.some(i => i.rootCause?.assetId === r.assetId)).map(r => <RepeatMarker key={r.assetId} site={site} asset={ix.assets.get(r.assetId)} info={r} onSelect={onSelect} />)}
       {focus != null && <AssetLayer site={site} level={focus} ix={ix} selection={selection} onSelect={onSelect} faults={new Set(state.incidents.map(i => i.rootCause?.assetId))} />}
       <ViewOffset right={selection ? 440 : 80} />
+      <ZoomInto site={site} focus={focus} selection={selection} onFocus={onFocus} />
       <Rig site={site} focus={focus} selection={selection} ix={ix} analysis={analysis} />
     </group>
   );
@@ -180,7 +183,7 @@ function Floor({ site, floor, walls, skin, load, focused, anyFocus, showRooms, h
 
   return (
     <group ref={g}>
-      <mesh geometry={slab} onClick={e => { e.stopPropagation(); onFocus(floor.level); }}
+      <mesh geometry={slab} userData={{ level: floor.level }} onClick={e => { e.stopPropagation(); onFocus(floor.level); }}
         onPointerOver={e => { e.stopPropagation(); setHover(true); }} onPointerOut={() => setHover(false)}>
         <meshStandardMaterial ref={reg(0.92)} color={hover && !focused ? '#16263a' : '#0c141e'} roughness={0.55} metalness={0.25} transparent />
       </mesh>
@@ -491,6 +494,51 @@ function ViewOffset({ right = 80 }) {
   return null;
 }
 
+// Scroll-to-zoom straight into the building: the wheel dollies toward the cursor; once the camera is
+// close, the floor under the cursor opens (the floors above lift away) without moving the camera,
+// so you keep zooming into its furnished rooms. Zooming well back out closes it again.
+function ZoomInto({ site, focus, selection, onFocus }) {
+  const { camera, controls, raycaster, pointer, scene } = useThree();
+  const last = useRef(0);
+  if (import.meta.env.DEV) window.__sm = { camera, controls };
+  const tmp = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ clock }) => {
+    if (!controls) return;
+    // inside an opened floor, hover like a camera drone just above the partitions (they're 2.2 m),
+    // so zooming in brings desks and screens up close instead of burying the view in a wall
+    if (focus != null && clock.elapsedTime - last.current > 1.8) {
+      const floorY = (focus - 1) * site.floorHeight;
+      const minY = floorY + 5.2;
+      if (camera.position.y < minY && camera.position.y > floorY - 2) {
+        controls.getPosition(tmp);
+        controls.setPosition(tmp.x, minY, tmp.z, false);
+      }
+    }
+    if (clock.elapsedTime - last.current < 0.25) return;
+    const dist = controls.distance;
+    if (focus == null && !selection && dist < 70) {
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObjects(scene.children, true).find(h => h.object.userData.level);
+      if (hit) {
+        last.current = clock.elapsedTime; zoomDriven.current = true;
+        const level = hit.object.userData.level;
+        onFocus(level);
+        // glide in over that part of the floor: step the aim point inside the outer wall, then look down
+        // at it from above and behind, so the next scrolls land on rooms instead of the facade
+        const y = (level - 1) * site.floorHeight + 0.4;
+        const len = Math.hypot(hit.point.x, hit.point.z) || 1;
+        const k = Math.max(0, len - 9) / len;
+        const tx = hit.point.x * k, tz = hit.point.z * k;
+        const dx = camera.position.x - tx, dz = camera.position.z - tz, dl = Math.hypot(dx, dz) || 1;
+        controls.setLookAt(tx + (dx / dl) * 16, y + 22, tz + (dz / dl) * 16, tx, y, tz, true);
+      }
+    } else if (focus != null && !selection && dist > 170) {
+      last.current = clock.elapsedTime; zoomDriven.current = true; onFocus(null);
+    }
+  });
+  return null;
+}
+
 function Rig({ site, focus, selection, ix, analysis }) {
   const ref = useRef();
   const first = useRef(true);
@@ -527,6 +575,7 @@ function Rig({ site, focus, selection, ix, analysis }) {
         return;
       }
     }
+    if (zoomDriven.current) { zoomDriven.current = false; return; }
     if (focus != null) {
       const y = (focus - 1) * site.floorHeight;
       c.setLookAt(46, y + 96, 92, 0, y, 6, true);
@@ -550,5 +599,5 @@ function Rig({ site, focus, selection, ix, analysis }) {
     if (focus == null && !selection && idle.current > 9) c.rotate(dt * 0.035 * Math.min(1, (idle.current - 9) / 3), 0, false);
   });
   useEffect(() => { idle.current = 0; }, [focus, selection]);
-  return <CameraControls ref={ref} makeDefault smoothTime={0.7} minDistance={20} maxDistance={700} maxPolarAngle={Math.PI * 0.49} />;
+  return <CameraControls ref={ref} makeDefault smoothTime={0.7} minDistance={3.5} maxDistance={700} dollyToCursor dollySpeed={0.5} maxPolarAngle={Math.PI * 0.49} />;
 }
