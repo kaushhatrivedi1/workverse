@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, ContactShadows, Environment, Html, Lightformer, Line, QuadraticBezierLine } from '@react-three/drei';
 import City from './City.jsx';
@@ -199,7 +199,7 @@ function Floor({ site, floor, walls, skin, load, focused, anyFocus, showRooms, h
       )}
       {walls && focused && <FocusedWalls geometry={walls} />}
       {focused && <Interior floor={floor} faults={faultRooms} />}
-      {focused && <People floor={floor} />}
+      {focused && <Suspense fallback={null}><People floor={floor} /></Suspense>}
       {skin && <Facade geometry={skin} level={floor.level} height={site.floorHeight} load={load} focused={focused} anyFocus={anyFocus} />}
       {site.scans && floor.rooms.filter(r => site.scans[r.id]).map(r => (
         (focused || !anyFocus) && <RoomScan key={r.id} scan={site.scans[r.id]} room={r} opacity={focused ? 1 : 0.6} />
@@ -502,7 +502,7 @@ function ViewOffset({ right = 80 }) {
 function ZoomInto({ site, focus, selection, onFocus }) {
   const { camera, controls, raycaster, pointer, scene } = useThree();
   const last = useRef(0);
-  if (import.meta.env.DEV) window.__sm = { camera, controls };
+  if (import.meta.env.DEV) window.__sm = { camera, controls, scene };
   const tmp = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ clock }) => {
     if (!controls) return;

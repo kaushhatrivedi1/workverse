@@ -3,11 +3,16 @@
 // a lobby lounge; storage; plants; and warm pools of light under the ceiling fittings.
 // Every part is one InstancedMesh, so a fully furnished floor costs a few dozen draw calls.
 // Monitors in rooms hit by a failure show "no connection".
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { flatGeometry } from './geo.js';
 import { interiorMaterials } from './materials.js';
+import { Suspense } from 'react';
+import { ModelSet } from './Models.jsx';
+
+// kits drawn with photo-scanned models instead of primitives (see Models.jsx); primitives are the fallback while they load
+const SCANNED = { plant: 'plant', credenza: 'cabinet', sofa: 'sofa' };
 
 function inside(p, poly) {
   let c = false;
@@ -172,7 +177,7 @@ const KITS = {
   light: [{ g: new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), m: 'glow', p: [0, 0.03, 0] }],
 };
 
-function layout(rooms, faults) {
+export function layout(rooms, faults) {
   const items = []; // [kit, x, z, rot, bad]
   const put = (kit, p, rot, bad = false) => items.push([kit, p[0], p[1], rot, bad]);
   const local = (p, rot, dx, dz) => [p[0] + Math.cos(rot) * dx + Math.sin(rot) * dz, p[1] - Math.sin(rot) * dx + Math.cos(rot) * dz];
@@ -262,8 +267,15 @@ function Part({ part, items, mats }) {
   return <instancedMesh ref={ref} args={[part.g, mats, items.length]} castShadow={false} raycast={() => null} />;
 }
 
+// Flips once the Suspense boundary holding the scanned models has resolved.
+function ScannedReady({ onReady }) {
+  useLayoutEffect(() => { onReady(true); }, [onReady]);
+  return null;
+}
+
 export default function Interior({ floor, faults }) {
   const M = interiorMaterials();
+  const [scannedReady, setScannedReady] = useState(false);
   const items = useMemo(() => layout(floor.rooms, faults), [floor, faults]);
   // real floor finishes, one merged mesh per finish, UVs in metres so tiles stay true to scale
   const floors = useMemo(() => {
@@ -282,6 +294,8 @@ export default function Interior({ floor, faults }) {
   const parts = useMemo(() => {
     const out = [];
     for (const [kit, defs] of Object.entries(KITS)) {
+      if (kit === 'sitter') continue; // seated people are real animated avatars now (People.jsx)
+      if (SCANNED[kit] && scannedReady) continue;
       const list = items.filter(i => i[0] === kit);
       if (!list.length) continue;
       defs.forEach((part, n) => {
@@ -293,12 +307,26 @@ export default function Interior({ floor, faults }) {
       });
     }
     return out;
-  }, [items, M]);
+  }, [items, M, scannedReady]);
+
+  const scanned = useMemo(() => {
+    const pick = k => items.filter(i => i[0] === k).map(([, x, z, rot]) => [x, z, rot]);
+    const sofas = pick('sofa');
+    const ahead = (x, z, rot, d) => [x + Math.sin(rot) * d, z + Math.cos(rot) * d, rot];
+    return { plant: pick('plant'), cabinet: pick('credenza'), sofa: sofas, coffee: sofas.map(([x, z, r]) => ahead(x, z, r, 1.25)) };
+  }, [items]);
 
   return (
     <group position-y={0.36}>
       {floors.map(([k, g]) => <mesh key={k} geometry={g} material={M.floors[k]} position-y={0.012} raycast={() => null} />)}
       {parts.map(p => <Part key={p.key} part={p.part} items={p.items} mats={p.mat} />)}
+      <Suspense fallback={null}>
+        <ScannedReady onReady={setScannedReady} />
+        <ModelSet kind="plant" items={scanned.plant} />
+        <ModelSet kind="cabinet" items={scanned.cabinet} />
+        <ModelSet kind="sofa" items={scanned.sofa} />
+        <ModelSet kind="coffee" items={scanned.coffee} />
+      </Suspense>
     </group>
   );
 }

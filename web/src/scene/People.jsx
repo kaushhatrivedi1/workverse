@@ -1,7 +1,9 @@
 // People going about their day on the opened floor. Each person walks between points inside one
 // room or corridor (straight lines that stay inside the room's real outline, so nobody walks through
-// walls), pauses, and walks on. Legs and arms swing with the stride. All procedural: no model downloads.
-import { useMemo, useRef } from 'react';
+// walls), pauses, and walks on with a motion-captured stride. About half the desks have someone working.
+import { use, useMemo, useRef } from 'react';
+import { loadHumans, makeHuman } from './humans.js';
+import { layout } from './Interior.jsx';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
@@ -43,35 +45,15 @@ function pickPoint(poly, r) {
   return null;
 }
 
-const SHIRTS = ['#2f4a6d', '#e8e4dc', '#7a2f35', '#3e6b57', '#c9a36a', '#4b4f58', '#8fb3d9', '#d97a4a', '#1f2328', '#b84d6e'];
-const PANTS = ['#22262c', '#39424f', '#5a4a3a', '#2c3a52', '#6b6f75'];
-const SKIN = ['#f1c9a5', '#d9a67c', '#b57b52', '#8d5a3b', '#5e3a26', '#e8b896'];
-const HAIR = ['#1b1512', '#3b2a1e', '#6b4a2b', '#b08a5a', '#2a2a2a', '#8a8a8a'];
-
-const geo = {
-  leg: new THREE.BoxGeometry(0.14, 0.82, 0.16).translate(0, -0.41, 0),
-  shoe: new THREE.BoxGeometry(0.13, 0.08, 0.26).translate(0, -0.82, 0.04),
-  torso: new THREE.CapsuleGeometry(0.2, 0.42, 4, 10),
-  arm: new THREE.CapsuleGeometry(0.055, 0.52, 3, 6).translate(0, -0.3, 0),
-  head: new THREE.SphereGeometry(0.115, 16, 12),
-  hair: new THREE.SphereGeometry(0.122, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  neck: new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8),
-};
-const matCache = new Map();
-const mat = (c, rough = 0.85) => {
-  const k = c + rough;
-  if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color: c, roughness: rough }));
-  return matCache.get(k);
-};
-
-function Person({ room, seed }) {
+function Person({ room, seed, lib }) {
   const r = useMemo(() => rng(seed), [seed]);
-  const look = useMemo(() => ({
-    shirt: SHIRTS[seed % SHIRTS.length], pants: PANTS[(seed >> 2) % PANTS.length],
-    skin: SKIN[(seed >> 3) % SKIN.length], hair: HAIR[(seed >> 5) % HAIR.length],
-    h: 0.93 + (seed % 7) * 0.02, speed: 1.0 + (seed % 5) * 0.08,
-  }), [seed]);
-  const g = useRef(), lL = useRef(), lR = useRef(), aL = useRef(), aR = useRef();
+  const look = useMemo(() => {
+    const av = lib.avatars[seed % lib.avatars.length];
+    const human = makeHuman(av, (av.sex === 'f' ? 1.64 : 1.76) + ((seed >> 4) % 7 - 3) * 0.015);
+    const act = human.userData.mixer.clipAction(lib.clips[av.sex === 'f' ? 'f_walk_neutral' : 'm_walk_neutral']);
+    act.play(); act.time = (seed % 100) / 100 * act.getClip().duration;
+    return { human, act, speed: 1.15 + (seed % 5) * 0.05 };
+  }, [seed, lib]);
   const st = useRef(null);
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05);
@@ -79,7 +61,7 @@ function Person({ room, seed }) {
     if (!s) {
       const p = pickPoint(room.polygon, r);
       if (!p) return;
-      s = st.current = { p, to: p, wait: r() * 3, phase: r() * 6, yaw: r() * 6 };
+      s = st.current = { p, to: p, wait: r() * 3, yaw: r() * 6 };
     }
     if (s.wait > 0) {
       s.wait -= dt;
@@ -96,40 +78,42 @@ function Person({ room, seed }) {
     if (walking) {
       const step = Math.min(d, look.speed * dt);
       s.p = [s.p[0] + (dx / d) * step, s.p[1] + (dz / d) * step];
-      const want = Math.atan2(dx, dz);
-      let diff = want - s.yaw;
+      let diff = Math.atan2(dx, dz) - s.yaw;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      s.yaw += diff * Math.min(1, dt * 8);
-      s.phase += dt * look.speed * 5.2;
+      s.yaw += diff * Math.min(1, dt * 6);
       if (d - step < 0.05) { s.to = s.p; s.wait = 1.5 + r() * 5; }
     }
-    const swing = walking ? Math.sin(s.phase) * 0.5 : 0;
-    if (g.current) {
-      g.current.position.set(s.p[0], walking ? Math.abs(Math.cos(s.phase)) * 0.03 : 0, s.p[1]);
-      g.current.rotation.y = s.yaw;
-    }
-    if (lL.current) { lL.current.rotation.x = swing; lR.current.rotation.x = -swing; aL.current.rotation.x = -swing * 0.8; aR.current.rotation.x = swing * 0.8; }
+    // blend the stride in and out so people ease to a stop instead of freezing mid-step
+    const w = look.act.getEffectiveWeight();
+    look.act.setEffectiveWeight(w + ((walking ? 1 : 0) - w) * Math.min(1, dt * 6));
+    look.act.timeScale = look.speed / 1.3;
+    look.human.userData.mixer.update(dt);
+    look.human.position.set(s.p[0], 0, s.p[1]);
+    look.human.rotation.y = s.yaw;
   });
-  const H = look.h;
-  return (
-    <group ref={g} scale={[H, H, H]}>
-      <group position-y={0.9}>
-        <group ref={lL} position-x={-0.09}><mesh geometry={geo.leg} material={mat(look.pants)} /><mesh geometry={geo.shoe} material={mat('#141414', 0.5)} /></group>
-        <group ref={lR} position-x={0.09}><mesh geometry={geo.leg} material={mat(look.pants)} /><mesh geometry={geo.shoe} material={mat('#141414', 0.5)} /></group>
-      </group>
-      <mesh geometry={geo.torso} material={mat(look.shirt)} position-y={1.18} scale={[1, 1, 0.62]} />
-      <group ref={aL} position={[-0.25, 1.42, 0]}><mesh geometry={geo.arm} material={mat(look.shirt)} /></group>
-      <group ref={aR} position={[0.25, 1.42, 0]}><mesh geometry={geo.arm} material={mat(look.shirt)} /></group>
-      <mesh geometry={geo.neck} material={mat(look.skin, 0.6)} position-y={1.56} />
-      <mesh geometry={geo.head} material={mat(look.skin, 0.6)} position-y={1.68} />
-      <mesh geometry={geo.hair} material={mat(look.hair, 0.7)} position={[0, 1.7, -0.012]} />
-    </group>
-  );
+  return <primitive object={look.human} />;
 }
+
+// Someone working at a desk: seated clip, placed on the chair behind the desk, facing the screen.
+function Sitter({ x, z, rot, seed, lib }) {
+  const look = useMemo(() => {
+    const av = lib.avatars[seed % lib.avatars.length];
+    const human = makeHuman(av, av.sex === 'f' ? 1.64 : 1.76);
+    const act = human.userData.mixer.clipAction(lib.clips[av.sex === 'f' ? 'f_sit_table_breathe_01' : 'm_sit_table_breathe_01']);
+    act.play(); act.time = (seed % 97) / 97 * act.getClip().duration;
+    human.position.set(x + Math.sin(rot) * SEAT.back, SEAT.y, z + Math.cos(rot) * SEAT.back);
+    human.rotation.y = rot + Math.PI;
+    return human;
+  }, [x, z, rot, seed, lib]);
+  useFrame((_, dt) => look.userData.mixer.update(Math.min(dt, 0.05)));
+  return <primitive object={look} />;
+}
+const SEAT = { back: 0.62, y: 0 };
 
 // Who's around: more people in corridors, halls and big offices; a few seated workers are implied by
 // the desks. Capped so a floor stays smooth.
-export default function People({ floor, max = 44 }) {
+export default function People({ floor, max = 28 }) {
+  const lib = use(loadHumans());
   const crew = useMemo(() => {
     const r = rng(floor.level * 97 + 13);
     const out = [];
@@ -142,5 +126,11 @@ export default function People({ floor, max = 44 }) {
     }
     return out.slice(0, max);
   }, [floor, max]);
-  return <group position-y={0.38}>{crew.map((c, i) => <Person key={i} room={c.room} seed={c.seed} />)}</group>;
+  const seats = useMemo(() => layout(floor.rooms, new Set()).filter(i => i[0] === 'sitter').slice(0, 40), [floor]);
+  return (
+    <group position-y={0.38}>
+      {crew.map((c, i) => <Person key={i} room={c.room} seed={c.seed} lib={lib} />)}
+      {seats.map(([, x, z, rot], i) => <Sitter key={`s${i}`} x={x} z={z} rot={rot} seed={i * 7 + floor.level} lib={lib} />)}
+    </group>
+  );
 }
