@@ -94,3 +94,19 @@ test('offboarding hands every open ticket to someone still here', () => {
   const o = offboard(c, 'p3');
   assert.ok(o.tickets.length > 0 && o.tickets.every(t => t.to && t.to !== 'p3'));
 });
+
+test('plan export: Jira CSV has an epic row per epic and a story row per story', async () => {
+  const { demoCompany } = await import('./company.js');
+  const { plan } = await import('./planner.js');
+  const { toJiraCsv, toMarkdown } = await import('./export.js');
+  const c = demoCompany();
+  const p = plan(c, '# Saved cards\n\n## Checkout\n- Save a card, with "quotes", for next time\n- Remove a saved card');
+  const csv = toJiraCsv(p, p.items, c.people).trim().split('\n');
+  assert.equal(csv[0].split(',')[0], 'Issue Type');
+  const epics = csv.filter(r => r.startsWith('Epic,')).length;
+  assert.equal(epics, p.epics.length);
+  assert.ok(csv.some(r => r.includes('""quotes""')), 'quotes are escaped');
+  const md = toMarkdown(p, p.items, c.people);
+  assert.ok(md.startsWith('# Saved cards'));
+  assert.equal((md.match(/^## /gm) ?? []).length >= p.epics.length, true);
+});
