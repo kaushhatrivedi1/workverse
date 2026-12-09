@@ -175,8 +175,20 @@ function makeIncident(category, tickets, asset, site, idx, why) {
     const ps = rooms.map(r => roomPos(idx.roomById.get(r), site.floorHeight));
     origin = ps.reduce((a, p) => a.map((v, i) => v + p[i] / ps.length), [0, 0, 0]);
   }
+  // how it spread: first report per floor, in order
+  const firstByLevel = new Map();
+  for (const t of sorted) { const l = idx.roomById.get(t.pin.roomId).level; if (!firstByLevel.has(l)) firstByLevel.set(l, t.created); }
+  const spread = [...firstByLevel.entries()].map(([level, at]) => ({ level, at }));
+  const t0 = Date.parse(sorted[0].created);
+  const story = spread.length > 1
+    ? `First report on level ${spread[0].level}; then ${spread.slice(1).map(s => `level ${s.level} (+${dur(Date.parse(s.at) - t0)})`).join(', ')}.`
+    : `${sorted.length} reports on level ${spread[0].level} within ${dur(Date.parse(sorted.at(-1).created) - t0)}.`;
+  const topRoom = idx.roomById.get(rooms.map(r => idx.roomById.get(r)).sort((a, b) => b.level - a.level)[0].id);
   return {
     category,
+    spread,
+    story,
+    nextStep: nextStep(category, asset, topRoom),
     title: asset ? `${asset.name} (${asset.key})` : `${CATEGORIES[category].label} problem near ${idx.roomById.get(rooms[0]).name}`,
     rootCause: asset ? { assetId: asset.id, key: asset.key, confidence: Math.min(0.97, 0.6 + 0.04 * sorted.length) } : null,
     why,
@@ -191,6 +203,29 @@ function makeIncident(category, tickets, asset, site, idx, why) {
     resolvedAt: open ? null : sorted.map(t => t.resolved).sort().at(-1),
     status: open ? 'open' : 'resolved',
   };
+}
+
+function dur(ms) {
+  const m = Math.round(ms / 60e3);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h} h ${r} min` : `${h} h`;
+}
+
+function nextStep(category, asset, topRoom) {
+  if (asset) {
+    const k = asset.key;
+    return {
+      switch: `Check power and the uplink on ${k}. If it is dead, patch the wing over to the spare switch, then replace it.`,
+      ap: `Reboot ${k} from the controller or reseat its PoE cable.`,
+      ahu: `Inspect ${k}: supply fan, belt, chilled-water valve and filters. Every floor it serves stays warm until it is back.`,
+      vav: `Check the damper actuator and thermostat on ${k}.`,
+      printer: `Swap ${k} for a loaner and log the fault code with the vendor.`,
+      panel: `Reset the tripped breaker in ${k} and find the overloaded circuit before the next trip.`,
+    }[asset.type] ?? `Inspect ${k}.`;
+  }
+  if (category === 'plumbing') return `Water runs down: start at ${topRoom.name} on level ${topRoom.level}, check fixtures and the riser above it, and shut the floor valve if it is still running.`;
+  return `Walk the affected rooms; no single asset serves all of them.`;
 }
 
 // Pick the nearest free technician with the right skill.
