@@ -110,3 +110,14 @@ test('plan export: Jira CSV has an epic row per epic and a story row per story',
   assert.ok(md.startsWith('# Saved cards'));
   assert.equal((md.match(/^## /gm) ?? []).length >= p.epics.length, true);
 });
+
+test('searchPeople ranks the strongest match first', async () => {
+  const { demoCompany } = await import('./company.js');
+  const { searchPeople } = await import('./planner.js');
+  const c = demoCompany();
+  const r = searchPeople(c, 'kubernetes');
+  const first = [...r.entries()].find(([, v]) => v.rank === 1)[0];
+  assert.equal(c.people.find(p => p.id === first).skills.kubernetes, 5);
+  assert.equal(searchPeople(c, '  '), null);
+  assert.equal(searchPeople(c, 'zzzz').size, 0);
+});
