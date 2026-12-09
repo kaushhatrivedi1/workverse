@@ -23,6 +23,11 @@ function CityView({ focusId }) {
   const [hover, setHover] = useState(null);
   useEffect(() => { if (focusId) setSel(focusId); }, [focusId]);
   useEffect(() => {
+    const onKey = ev => { if (ev.key === 'Escape') setSel(null); };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+  useEffect(() => {
     if (!playing) return;
     let raf, last = performance.now();
     const step = now => {
@@ -52,6 +57,7 @@ function CityView({ focusId }) {
           <p className="eyebrow">Feature history</p>
           <h2 className="serif">{c.epics.length} features, {c.teams.length} teams, one year</h2>
           <p className="dim">Each district is a team. Each building is a feature: wider for more stories, taller for more effort. Click one to see who led it, its GitHub release branch and its Confluence spec.</p>
+          <FindFeature c={c} onPick={setSel} />
           <div className="team-keys">{districts.map(d => <span key={d.team.id}><i style={{ background: d.team.color }} />{d.team.name}<em>{c.epics.filter(x => x.team === d.team.id).length}</em></span>)}</div>
           <p className="muted small">When the planner finds a precedent, its building lights up here.</p>
         </aside>
@@ -62,6 +68,48 @@ function CityView({ focusId }) {
         <div className="t-text"><b>{fmt(Math.min(t, Date.parse(c.now)))}</b><span>{visible} of {c.epics.length} features started</span></div>
         <input type="range" min={t0} max={t1} step={day} value={t} onChange={ev => { setPlaying(false); setT(+ev.target.value); }} />
       </div>
+    </div>
+  );
+}
+
+// type to find a past feature by title, key, person or keyword; Enter or click flies to it
+export function findFeatures(c, q) {
+  const w = q.trim().toLowerCase();
+  if (w.length < 2) return [];
+  const who = id => c.people.find(p => p.id === id)?.name.toLowerCase() ?? '';
+  return c.epics.map(e => {
+    let s = 0;
+    if (e.key.toLowerCase() === w) s += 10;
+    if (e.title.toLowerCase().includes(w)) s += 5;
+    if (e.key.toLowerCase().includes(w)) s += 3;
+    if (who(e.poc).includes(w)) s += 3;
+    if ((e.keywords ?? []).some(k => k.includes(w))) s += 2;
+    return { e, s };
+  }).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 6).map(x => x.e);
+}
+
+function FindFeature({ c, onPick }) {
+  const [q, setQ] = useState('');
+  const [i, setI] = useState(0);
+  const list = useMemo(() => findFeatures(c, q), [c, q]);
+  const pick = e => { onPick(e.id); setQ(''); };
+  return (
+    <div className="find">
+      <input value={q} placeholder="Find a feature, key or person" aria-label="Find a feature"
+        onChange={ev => { setQ(ev.target.value); setI(0); }}
+        onKeyDown={ev => {
+          if (ev.key === 'ArrowDown') { ev.preventDefault(); setI(x => Math.min(list.length - 1, x + 1)); }
+          if (ev.key === 'ArrowUp') { ev.preventDefault(); setI(x => Math.max(0, x - 1)); }
+          if (ev.key === 'Enter' && list[i]) pick(list[i]);
+        }} />
+      {list.length > 0 && (
+        <ul>{list.map((e, k) => (
+          <li key={e.id} className={k === i ? 'on' : ''} onMouseEnter={() => setI(k)} onClick={() => pick(e)}>
+            <span className="mono">{e.key}</span>{e.title}
+          </li>
+        ))}</ul>
+      )}
+      {q.trim().length >= 2 && !list.length && <p className="muted small">No feature matches.</p>}
     </div>
   );
 }
