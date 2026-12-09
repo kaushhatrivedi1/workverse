@@ -496,3 +496,13 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .find li { display: flex; gap: 8px; align-items: baseline; padding: 7px 8px; border-radius: 7px; font-size: 13px; cursor: pointer; }
 .find li.on { background: rgba(143,211,255,.1); }
 .find li .mono { font-size: 11px; color: var(--faint); min-width: 58px; }
+.risk { display: flex; gap: 20px; align-items: flex-start; border: 1px solid var(--edge); border-radius: 14px; background: var(--panel); padding: 16px 18px; margin-bottom: 14px; --c: var(--tech); }
+.risk.medium { --c: var(--ticket); }
+.risk.high { --c: var(--fault); }
+.risk-dial { flex: none; width: 72px; height: 72px; border-radius: 50%; display: grid; place-content: center; text-align: center; background: radial-gradient(closest-side, var(--panel) 78%, transparent 80%), conic-gradient(var(--c) calc(var(--v) * 1%), rgba(143,211,255,.08) 0); }
+.risk-dial b { font-family: var(--serif); font-weight: 400; font-size: 26px; line-height: 1; color: var(--c); }
+.risk-dial span { font-size: 10px; color: var(--faint); }
+.risk .eyebrow { color: var(--c); margin: 2px 0 8px; }
+.risk ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 13.5px; }
+.risk li { display: flex; gap: 10px; }
+.risk li .mono { color: var(--c); min-width: 30px; font-size: 12px; }
