@@ -66,3 +66,31 @@ test('demo stories produce the expected incidents', () => {
   const a = analyze(demoTickets(site, now), site, { now });
   assert.ok(a.incidents.length >= 1);
 });
+
+import { demoCompany } from './company.js';
+import { plan, offboard, breakdown } from './planner.js';
+
+test('planner: any spec becomes epics, stories, a precedent and a staffed sprint', () => {
+  const c = demoCompany();
+  const p = plan(c, 'Apple Pay in web checkout\n## Checkout UI\n- Show wallet buttons above the card form\n## Payments API\n- Add a wallet token endpoint with idempotency keys');
+  assert.ok(p.items.length >= 4);
+  assert.equal(p.precedents[0].title, 'Checkout redesign');
+  assert.ok(p.items.every(i => i.assignee && i.reason));
+  assert.ok(p.confluence.sections.length >= 4);
+  // a one-line spec with no structure still plans
+  assert.ok(breakdown('Let users export reports as CSV').epics[0].stories.length >= 1);
+});
+
+test('planner: never assigns work to someone on leave for the whole sprint', () => {
+  const c = demoCompany();
+  const ana = c.people.find(p => p.name === 'Ana Souza');
+  ana.leave = [{ from: '2026-12-01', to: '2027-03-01', why: 'Sabbatical' }];
+  const p = plan(c, 'Payments API\n- Add refund webhooks to the payments API\n- New ledger table migration');
+  assert.ok(p.items.every(i => i.assignee !== ana.id));
+});
+
+test('offboarding hands every open ticket to someone still here', () => {
+  const c = demoCompany();
+  const o = offboard(c, 'p3');
+  assert.ok(o.tickets.length > 0 && o.tickets.every(t => t.to && t.to !== 'p3'));
+});
