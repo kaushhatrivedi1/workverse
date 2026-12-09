@@ -1,6 +1,6 @@
-# Sitemind
+# Workverse
 
-**A living digital twin of your company: its people, its work and its place.** Paste a feature spec and Sitemind plans it in Jira around who is actually free and skilled, finds the past feature it most resembles (with its point of contact, GitHub release branch and Confluence spec), and waits for your approval before writing anything. The web app has four views:
+**A living digital twin of your company: its people, its work and its place.** Paste a feature spec and Workverse plans it in Jira around who is actually free and skilled, finds the past feature it most resembles (with its point of contact, GitHub release branch and Confluence spec), and waits for your approval before writing anything. The web app has four views:
 
 - **Plan**: spec in; epics, stories, estimates, sprints and assignees out, each with a reason, plus a Confluence draft in the precedent's structure.
 - **People**: the roster the planner reads, with skills, workload and leave, and onboarding and offboarding with ticket handover.
@@ -17,7 +17,7 @@ Codegeist 2026 entry: a Forge app for Jira Service Management with a Rovo agent,
 
 ## The plan
 
-**1. A real building from drawings companies already have.** Upload one floor plan per distinct floor layout (scan, photo or PDF). Sitemind traces walls and rooms on your machine, you review them (rename, merge rooms the scan split, crop out street lines), and floors stack into a 3D model with the original drawing glowing on each slab. An optional AI pass (Gemini free tier) reads the labels printed on the plan to name rooms. Phone scans of real rooms (Apple RoomPlan USDZ, Polycam GLB, OBJ, PLY) drop into their room at real scale for a photoreal view of the spaces that matter.
+**1. A real building from drawings companies already have.** Upload one floor plan per distinct floor layout (scan, photo or PDF). Workverse traces walls and rooms on your machine, you review them (rename, merge rooms the scan split, crop out street lines), and floors stack into a 3D model with the original drawing glowing on each slab. An optional AI pass (Gemini free tier) reads the labels printed on the plan to name rooms. Phone scans of real rooms (Apple RoomPlan USDZ, Polycam GLB, OBJ, PLY) drop into their room at real scale for a photoreal view of the spaces that matter.
 
 **2. The agent.** For every ticket it:
 - pins it to a room or asset from the words people write ("Wi-Fi keeps dropping in 712", "ceiling dripping on 14", "PRN-12W broken again"),
