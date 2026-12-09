@@ -78,7 +78,16 @@ async function linkIncident(incident, techName) {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } }),
   });
-  return { linked: incident.duplicates.length, commentedOn: incident.primary };
+  let assigned = null;
+  if (techName) {
+    const res = await api.asApp().requestJira(route`/rest/api/3/user/search?query=${techName}`);
+    const u = (await res.json()).find?.(x => x.accountType === 'atlassian' && x.displayName === techName);
+    if (u) {
+      await api.asApp().requestJira(route`/rest/api/3/issue/${incident.primary}/assignee`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accountId: u.accountId }) });
+      assigned = techName;
+    }
+  }
+  return { linked: incident.duplicates.length, commentedOn: incident.primary, assigned };
 }
 
 // ---- Custom UI resolver ----
@@ -136,7 +145,7 @@ export async function findRootCauses({ floor }) {
   const open = analysis.incidents.filter(i => i.status === 'open' && (!floor || i.levels.includes(Number(floor))));
   return {
     openTickets: analysis.tickets.filter(t => !t.resolved).length,
-    incidents: open.map(i => ({ id: i.id, cause: i.title, category: i.category, tickets: i.tickets, floors: i.levels, why: i.why, confidence: i.rootCause?.confidence ?? 0.5, technician: i.routing?.techId ? site.technicians.find(t => t.id === i.routing.techId)?.name : null })),
+    incidents: open.map(i => ({ id: i.id, cause: i.title, category: i.category, tickets: i.tickets, floors: i.levels, why: i.why, howItSpread: i.story, suggestedFirstStep: i.nextStep, confidence: i.rootCause?.confidence ?? 0.5, technician: i.routing?.techId ? site.technicians.find(t => t.id === i.routing.techId)?.name : null })),
   };
 }
 
