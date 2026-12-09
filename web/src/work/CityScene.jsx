@@ -155,7 +155,7 @@ function Plaza() {
       <mesh rotation-x={-Math.PI / 2} position-y={0.07}><ringGeometry args={[6, 6.3, 64]} /><meshStandardMaterial color="#6b7681" /></mesh>
       <mesh position-y={0.35}><cylinderGeometry args={[4.2, 4.4, 0.6, 48]} /><meshStandardMaterial color="#4a545e" roughness={0.6} /></mesh>
       <mesh position-y={0.62} rotation-x={-Math.PI / 2}><circleGeometry args={[3.9, 48]} /><meshStandardMaterial color="#1d4a66" roughness={0.05} metalness={0.4} /></mesh>
-      {/* the beacon: Sitemind's own mark at the heart of the city */}
+      {/* the beacon: Workverse's own mark at the heart of the city */}
       <mesh position-y={4}><cylinderGeometry args={[0.12, 0.25, 7, 12]} /><meshStandardMaterial color="#8fd3ff" emissive="#8fd3ff" emissiveIntensity={1.4} toneMapped={false} /></mesh>
       <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={0.66}><ringGeometry args={[1.2, 3.6, 48]} /><meshBasicMaterial color="#8fd3ff" transparent opacity={0.4} toneMapped={false} /></mesh>
     </group>

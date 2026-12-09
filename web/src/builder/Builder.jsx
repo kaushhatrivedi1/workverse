@@ -172,7 +172,7 @@ export default function Builder() {
           <div className="b-empty">
             <Mark />
             <h2>Start from the drawings you already have</h2>
-            <p>Sitemind traces walls and rooms from each floor plan, stacks the floors, and pins every ticket to its room. You review the rooms before anything goes live.</p>
+            <p>Workverse traces walls and rooms from each floor plan, stacks the floors, and pins every ticket to its room. You review the rooms before anything goes live.</p>
           </div>
         )}
         {busy && <div className="b-busy"><div className="boot-mark" />{busy}</div>}

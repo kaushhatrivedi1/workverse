@@ -10,7 +10,7 @@ const TABS = [
 
 export function Nav({ active }) {
   return (
-    <nav className="nav" aria-label="Sitemind">
+    <nav className="nav" aria-label="Workverse">
       {TABS.map(([href, label, hint]) => (
         <a key={href} href={`#${href}`} className={active === href.split('/')[0] ? 'on' : ''} title={hint}>{label}</a>
       ))}
@@ -25,7 +25,7 @@ export function Shell({ active, children, wide }) {
       <header className="shell-top">
         <a className="brand" href="#plan">
           <Mark />
-          <div><h1>Sitemind</h1><p>{c ? c.name : 'Your company, as a living twin'}</p></div>
+          <div><h1>Workverse</h1><p>{c ? c.name : 'Your company, as a living twin'}</p></div>
         </a>
         <Nav active={active} />
         <div className="top-right">

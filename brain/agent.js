@@ -1,4 +1,4 @@
-// Sitemind's reasoning: pin tickets to places, find root causes, route, and spot repeat failures.
+// Workverse's reasoning: pin tickets to places, find root causes, route, and spot repeat failures.
 // Deterministic and explainable; every decision carries a `why` string the UI and Rovo agent show.
 import { roomById, FLOOR_HEIGHT } from './site.js';
 

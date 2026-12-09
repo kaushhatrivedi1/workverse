@@ -48,4 +48,4 @@ if (!liveMinutes) {
     await send(t, new Date().toISOString());
   }
 }
-console.log('Done. Open Sitemind to see them pinned and grouped.');
+console.log('Done. Open Workverse to see them pinned and grouped.');
