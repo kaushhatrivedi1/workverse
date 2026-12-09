@@ -1,0 +1,15 @@
+{
+  "name": "sitemind",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test brain/",
+    "server": "node --watch-path=server --watch-path=brain server/index.js",
+    "web": "cd web && npx vite --port 5190",
+    "build:site": "node scripts/build-dime.mjs",
+    "seed:jsm": "node scripts/seed-jsm.mjs"
+  },
+  "devDependencies": {
+    "pngjs": "^7.0.0"
+  }
+}

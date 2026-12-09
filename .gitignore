@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+data/store.json
+*.log
+.DS_Store
+forge-app/node_modules
+forge-app/static/sitemind
+forge-app/src/brain
+web/node_modules
+data/sites/*-plans
