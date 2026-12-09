@@ -6,7 +6,7 @@ Codegeist 2026 entry: a Forge app for Jira Service Management with a Rovo agent,
 
 ## The plan
 
-**1. A real building from drawings companies already have.** Upload one floor plan per distinct floor layout (scan, photo or PDF). Sitemind traces walls and rooms on your machine, you review them (rename, merge rooms the scan split, crop out street lines), and floors stack into a 3D model with the original drawing glowing on each slab. An optional AI pass (Gemini free tier) reads the labels printed on the plan to name rooms. Phase 2: drop in phone room scans (Apple RoomPlan USDZ, Polycam GLB) for photoreal rooms on top of the same model.
+**1. A real building from drawings companies already have.** Upload one floor plan per distinct floor layout (scan, photo or PDF). Sitemind traces walls and rooms on your machine, you review them (rename, merge rooms the scan split, crop out street lines), and floors stack into a 3D model with the original drawing glowing on each slab. An optional AI pass (Gemini free tier) reads the labels printed on the plan to name rooms. Phone scans of real rooms (Apple RoomPlan USDZ, Polycam GLB, OBJ, PLY) drop into their room at real scale for a photoreal view of the spaces that matter.
 
 **2. The agent.** For every ticket it:
 - pins it to a room or asset from the words people write ("Wi-Fi keeps dropping in 712", "ceiling dripping on 14", "PRN-12W broken again"),
@@ -29,7 +29,7 @@ The Dime Building (Detroit, 1912, 23 floors, still an office tower). Its first f
 - `server/` local API (no dependencies): tickets from JSM or the demo generator, AI room labels, write-back to Jira
 - `web/` React + Three.js app: 3D view and "Add a building"
 - `forge-app/` Forge app: Custom UI global page and JSM queue page, new-ticket trigger, Rovo agent with five actions
-- `scripts/` build the Dime site from its plans, seed JSM with tickets
+- `scripts/` build the Dime site from its plans, seed JSM with tickets, sync rooms and equipment into JSM Assets
 
 ## Costs
 

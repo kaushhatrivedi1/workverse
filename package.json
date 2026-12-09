@@ -7,7 +7,8 @@
     "server": "node --watch-path=server --watch-path=brain server/index.js",
     "web": "cd web && npx vite --port 5190",
     "build:site": "node scripts/build-dime.mjs",
-    "seed:jsm": "node scripts/seed-jsm.mjs"
+    "seed:jsm": "node scripts/seed-jsm.mjs",
+    "sync:assets": "node scripts/sync-assets.mjs"
   },
   "devDependencies": {
     "pngjs": "^7.0.0"
