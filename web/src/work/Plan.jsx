@@ -1,7 +1,7 @@
 // The hero: paste a spec, get a staffed and scheduled plan with a precedent from history, review it,
 // approve it. Nothing is written anywhere until Approve.
 import { useMemo, useState } from 'react';
-import { plan as makePlan } from '../../../brain/planner.js';
+import { plan as makePlan, risk } from '../../../brain/planner.js';
 import { addDays } from '../../../brain/company.js';
 import { Shell, Avatar } from './Shell.jsx';
 import { toJiraCsv, toMarkdown, slug } from '../../../brain/export.js';
@@ -178,6 +178,8 @@ function Planner() {
               ))}
             </div>
 
+            <RiskCard c={c} result={result} items={items} />
+
             <ConfluenceDraft page={result.confluence} />
 
             <div className="approve-bar">
@@ -289,6 +291,19 @@ function ExportMenu({ result, items, people, precedent }) {
       <button className="btn ghost sm" onClick={() => download(`${slug(result.title)}.csv`, toJiraCsv(result, items, people), 'text/csv')}>Jira CSV</button>
       <button className="btn ghost sm" onClick={() => download(`${slug(result.title)}.md`, md(), 'text/markdown')}>Markdown</button>
       <button className="btn ghost sm" onClick={async () => { await navigator.clipboard.writeText(md()); setCopied(true); setTimeout(() => setCopied(false), 1600); }}>{copied ? 'Copied' : 'Copy'}</button>
+    </div>
+  );
+}
+
+function RiskCard({ c, result, items }) {
+  const r = useMemo(() => risk(c, result, items), [c, result, items]);
+  return (
+    <div className={`risk ${r.level}`}>
+      <div className="risk-dial" style={{ '--v': r.score }}><b>{r.score}</b><span>/100</span></div>
+      <div>
+        <p className="eyebrow">Delivery risk · {r.level}</p>
+        {r.reasons.length ? <ul>{r.reasons.map((x, i) => <li key={i}><span className="mono">+{x.pts}</span>{x.text}</li>)}</ul> : <p className="dim">No warning signs: a precedent that shipped, work spread across people, small stories.</p>}
+      </div>
     </div>
   );
 }

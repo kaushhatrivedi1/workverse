@@ -121,3 +121,15 @@ test('searchPeople ranks the strongest match first', async () => {
   assert.equal(searchPeople(c, '  '), null);
   assert.equal(searchPeople(c, 'zzzz').size, 0);
 });
+
+test('risk explains every point it adds', async () => {
+  const { demoCompany } = await import('./company.js');
+  const { plan, risk } = await import('./planner.js');
+  const c = demoCompany();
+  const p = plan(c, '# Apple Pay in checkout\n\n## Checkout UI\n- Show wallet buttons\n- Handle failures\n\n## Payments API\n- Wallet token endpoint');
+  const r = risk(c, p);
+  assert.ok(['low', 'medium', 'high'].includes(r.level));
+  assert.equal(r.reasons.reduce((a, x) => a + x.pts, 0) >= r.score, true);
+  const none = risk(c, p, p.items.map(i => ({ ...i, assignee: null })));
+  assert.ok(none.score > r.score, 'unassigned work raises risk');
+});
