@@ -18,6 +18,7 @@ export async function demoSite({ model, projectKey = 'DEMO', firstNumber = 1, si
   const store = createStore(memoryBackend());
   const issues = new Map();
   const pages = new Map();
+  const files = new Map(); // page id -> attached JSON files
   const bodies = { [specPage.title]: specPage.blocks, [meetingPage.title]: meetingPage.blocks };
   const jira = {
     issue: async key => issues.get(key),
@@ -27,7 +28,12 @@ export async function demoSite({ model, projectKey = 'DEMO', firstNumber = 1, si
   };
   const confluence = {
     createPage: async ({ title }) => { const id = String(pages.size + firstNumber); const p = { id, title, url: `${site}/wiki/${id}`, spaceId: '7', version: 1, adf: pageAdf(bodies[title]) }; pages.set(id, p); return p; },
-    attachJson: async () => ({ id: 'a' }),
+    attachJson: async ({ pageId, filename, json }) => {
+      const id = `att${files.size + 1}`;
+      files.set(pageId, [...(files.get(pageId) ?? []), { id, title: filename, text: JSON.stringify(json, null, 2), url: `${site}/wiki/${pageId}/attachments/${id}` }]);
+      return { id, filename };
+    },
+    jsonAttachments: async pageId => files.get(pageId) ?? [],
     page: async id => pages.get(id),
   };
   const demo = await loadDemo({ jira, confluence, store, projectKey, spaceId: '7' });

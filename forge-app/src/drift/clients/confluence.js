@@ -32,6 +32,21 @@ export function confluenceClient(request) {
       return { id: p.id, title: p.title, spaceId: p.spaceId, version: p.version?.number ?? 1, url: `${p._links?.base ?? ''}${p._links?.webui ?? ''}` };
     },
 
+    /**
+     * The JSON files attached to a page, with their text. Listed with REST v2; the bytes come from the v1 download
+     * endpoint, because the download links v2 returns can't be fetched by apps.
+     */
+    async jsonAttachments(pageId) {
+      const r = await readJson(await request(route`/wiki/api/v2/pages/${pageId}/attachments?limit=50`, { headers: { accept: 'application/json' } }), 'Listing the page\'s files');
+      const json = r.results.filter(a => /json/.test(a.mediaType ?? '') || /\.json$/i.test(a.title ?? ''));
+      return Promise.all(json.map(async a => {
+        const res = await request(route`/wiki/rest/api/content/${pageId}/child/attachment/${a.id}/download`, {});
+        if (!res.ok) await readJson(res, `Downloading ${a.title}`); // throws with Atlassian's reason
+        const base = r._links?.base ?? '';
+        return { id: a.id, title: a.title, text: await res.text(), url: a.webuiLink ? `${base}${a.webuiLink}` : `${base}${a._links?.webui ?? ''}` };
+      }));
+    },
+
     /** Uploads a JSON file to a page. The multipart body is built by hand, which is safe because it is all text. */
     async attachJson({ pageId, filename, json }) {
       const boundary = `drift-${randomUUID()}`;

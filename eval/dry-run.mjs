@@ -42,7 +42,7 @@ const saveAnswers = list => fs.writeFileSync(new URL('forge-app/src/drift/llm/re
 // ---- scoring ----
 const list = (title, rows, show) => { if (rows.length) console.log(`\n${title}`, ...rows.map(r => `\n  ${show(r)}`)); };
 
-// The contract check doesn't exist yet. Questions are a matter of opinion, so only the planted ones are scored;
+// Questions are a matter of opinion, so only the planted ones are scored;
 // the rest are listed for a person to judge, except on tickets that were written to need none.
 function report(title, wanted, findings) {
   const { caught, missed, falseAlarms } = score(wanted, findings);
@@ -64,7 +64,7 @@ try {
   await site.firstCheck();
   await site.linkOverdue();
   if (stopped) throw stopped;
-  const built = expected.filter(e => e.type !== 'contract_mismatch');
+  const built = expected;
   report('Demo as loaded', built.filter(e => !e.live), await site.findings());
 
   const before = new Set((await site.findings()).map(f => f.id));
