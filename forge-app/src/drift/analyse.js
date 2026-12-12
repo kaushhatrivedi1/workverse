@@ -3,6 +3,7 @@
 import { adfBlocks, adfLines, adfSections } from './adf.js';
 import { matchLines } from './lines.js';
 import { NoRecording } from './llm/recorded.js';
+import { checkContract, codeSpans, contractScope, parseContract } from './contract.js';
 import { checkSection, specScope } from './spec-check.js';
 import { suggestSection } from './suggest.js';
 import { sectionId } from './text.js';
@@ -100,10 +101,44 @@ export const explain = e => (e instanceof NoRecording
   ? 'No AI model is connected yet, so only unedited demo data can be checked.'
   : `The AI check didn't finish. ${e.message}`);
 
+/** The API contracts attached to these pages: OpenAPI or Postman JSON files. Other JSON files are skipped. */
+export async function contractsOn(pageIds, confluence) {
+  const files = (await Promise.all(pageIds.map(id => confluence.jsonAttachments(id).catch(skipUnreadable)))).filter(Boolean).flat();
+  return files.flatMap(f => {
+    let json;
+    try { json = JSON.parse(f.text); } catch { return []; }
+    const parsed = parseContract(json);
+    return parsed ? [{ ...parsed, url: f.url, text: f.text }] : [];
+  });
+}
+
+/**
+ * M5: compares the API calls a ticket names with the contracts on its linked pages. Plain code, so it runs even
+ * when no AI model is connected. A call is checked against the first contract that has its route.
+ */
+export async function checkTicketContract({ issueKey, pageIds, jira, confluence, store }) {
+  const contracts = await contractsOn([...new Set(pageIds)], confluence);
+  const issue = await jira.issue(issueKey);
+  const site = contracts[0]?.url ? new URL(contracts[0].url).origin : '';
+  const ticket = { key: issue.key, url: `${site}/browse/${issue.key}`, lines: [issue.summary, ...adfLines(issue.adf)], code: codeSpans(issue.adf) };
+  const findings = contracts.flatMap(contract => checkContract({ ticket, contract }).findings);
+  // the same gap found in two contracts is one finding
+  const unique = [...new Map(findings.map(f => [f.id, f])).values()];
+  await store.replaceFindings(contractScope(issueKey), unique);
+  return unique;
+}
+
 /** Checks every spec section the ticket is linked to, together with the other tickets linked there. */
 export async function analyseTicket({ issueKey, jira, confluence, store, model }) {
   const problems = new Set();
-  for (const link of await store.linksForIssue(issueKey)) {
+  const links = await store.linksForIssue(issueKey);
+  try {
+    await checkTicketContract({ issueKey, pageIds: links.map(l => l.pageId), jira, confluence, store });
+  } catch (e) {
+    console.error(`Contract check for ${issueKey}: ${e.message}`);
+    problems.add(`The API contract check didn't finish. ${e.message}`);
+  }
+  for (const link of links) {
     const page = await confluence.page(link.pageId).catch(skipUnreadable);
     if (!page) { problems.add(`"${link.pageTitle}" was deleted, or you don't have access to it. Link this ticket to another page.`); continue; }
     const section = linkedSection(page, link.sectionId);
