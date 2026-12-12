@@ -12,11 +12,39 @@ modules:
       resolver:
         function: resolver
       title: Workverse 3D
+  jira:projectPage:
+    - key: drift-inbox
+      resource: drift-inbox-ui
+      resolver:
+        function: inboxResolver
+      render: native
+      title: Drift inbox
+  jira:issuePanel:
+    - key: drift-panel
+      resource: drift-panel-ui
+      resolver:
+        function: panelResolver
+      render: native
+      title: Spec check
+      icon: resource:drift-icons;icon.svg
   trigger:
     - key: workverse-on-ticket
       function: onTicket
       events:
         - avi:jira:created:issue
+    - key: drift-on-page
+      function: onPageChange
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+        # live docs: end of an editing session, and turned into a page
+        - avi:confluence:started:page
+        - avi:confluence:snapshotted:page
+        - avi:confluence:published:page
+  consumer:
+    - key: drift-worker
+      queue: drift-jobs
+      function: driftWorker
   rovo:agent:
     - key: workverse-agent
       name: Workverse
@@ -98,22 +126,38 @@ modules:
       handler: index.repeatFailures
     - key: linkDuplicates
       handler: index.linkDuplicates
+    - key: inboxResolver
+      handler: index.inboxResolver
+    - key: panelResolver
+      handler: index.panelResolver
+    - key: onPageChange
+      handler: index.onPageChange
+    - key: driftWorker
+      handler: index.driftWorker
+      timeoutSeconds: 600
 resources:
   - key: main
     path: static/workverse
   - key: agent-prompt
     path: prompts
+  - key: drift-inbox-ui
+    path: src/inbox/ui/index.jsx
+  - key: drift-panel-ui
+    path: src/inbox/ui/panel.jsx
+  - key: drift-icons
+    path: static/drift
 permissions:
   scopes:
     - read:jira-work
     - write:jira-work
     - read:jira-user
     - storage:app
-    - read:servicedesk-request
-    - read:cmdb-object:jira
-    - write:cmdb-object:jira
-    - read:cmdb-schema:jira
-    - read:cmdb-type:jira
+    - read:confluence-content.summary
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+    - read:attachment:confluence
+    - write:confluence-file
   content:
     styles:
       - unsafe-inline
@@ -121,3 +165,8 @@ app:
   id: ari:cloud:ecosystem::app/REPLACE-AFTER-forge-register
   runtime:
     name: nodejs24.x
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false

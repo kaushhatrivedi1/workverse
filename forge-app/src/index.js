@@ -167,3 +167,8 @@ export async function linkDuplicates({ incidentId }) {
   if (!i) return { error: `No incident ${incidentId}` };
   return linkIncident(i, site.technicians.find(t => t.id === i.routing?.techId)?.name);
 }
+
+// ---- Drift app: PM inbox page, issue panel and Confluence watcher ----
+export { inboxResolver } from './inbox/resolver.js';
+export { panelResolver } from './inbox/panel-resolver.js';
+export { driftWorker, onPageChange } from './inbox/watcher.js';

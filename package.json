@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test brain/",
+    "test": "node --test \"brain/**/*.test.js\" \"forge-app/src/**/*.test.js\" \"eval/**/*.test.mjs\"",
+    "dryrun": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON eval/dry-run.mjs",
     "server": "node --watch-path=server --watch-path=brain server/index.js",
     "web": "cd web && npx vite --port 5190",
     "build:site": "node scripts/build-dime.mjs",

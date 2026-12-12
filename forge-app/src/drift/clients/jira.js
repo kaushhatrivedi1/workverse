@@ -1,0 +1,66 @@
+// The Jira calls the drift app makes. `request` is requestJira from asUser() or asApp().
+import { route } from '@forge/api';
+import { ApiError, readJson } from './http.js';
+
+const PREFERRED_TYPES = ['story', 'user story', 'task', 'feature'];
+// fields we fill in, or that Jira fills in itself
+const HANDLED = ['summary', 'description', 'labels', 'project', 'issuetype', 'reporter'];
+
+export function jiraClient(request) {
+  const get = async (path, what) => readJson(await request(path, { headers: { accept: 'application/json' } }), what);
+
+  return {
+    async issue(key) {
+      const r = await get(route`/rest/api/3/issue/${key}?fields=summary,description`, `Reading ${key}`);
+      return { key: r.key, summary: r.fields.summary, adf: r.fields.description };
+    },
+
+    /** Up to 100 of a project's unfinished issues, the most recently changed ones if there are more. */
+    async openIssues(projectKey) {
+      const jql = `project = "${projectKey}" AND statusCategory != Done ORDER BY updated DESC`;
+      const r = await get(route`/rest/api/3/search/jql?jql=${jql}&fields=summary,description&maxResults=100`, `Reading tickets in ${projectKey}`);
+      return r.issues.map(i => ({ key: i.key, summary: i.fields.summary, adf: i.fields.description }));
+    },
+
+    /** An issue type we can create with only a summary, description and label. */
+    async creatableType(projectKey) {
+      const r = await get(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes?maxResults=100`, 'Reading issue types');
+      const rank = t => { const i = PREFERRED_TYPES.indexOf(t.name.toLowerCase()); return i < 0 ? PREFERRED_TYPES.length : i; };
+      const types = (r.issueTypes ?? r.values ?? []).filter(t => !t.subtask && (t.hierarchyLevel ?? 0) === 0).sort((a, b) => rank(a) - rank(b));
+      if (!types.length) throw new Error(`You can't create issues in ${projectKey}. Ask a project admin for access.`);
+      const blocked = [];
+      for (const t of types) {
+        const f = await get(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes/${t.id}?maxResults=200`, 'Reading issue fields');
+        const fields = f.fields ?? f.values ?? [];
+        const missing = fields.filter(x => x.required && !x.hasDefaultValue && !HANDLED.includes(x.fieldId));
+        if (!missing.length) return { id: t.id, name: t.name, fields: fields.map(x => x.fieldId) };
+        blocked.push(`${t.name} needs ${missing.map(x => x.name).join(', ')}`);
+      }
+      throw new Error(`Every issue type in ${projectKey} has extra required fields: ${blocked.join('; ')}.`);
+    },
+
+    /**
+     * Creates up to 50 issues in one call. Jira can accept some and reject others.
+     * @returns {Promise<{ created: (string|null)[], errors: string[] }>} created[i] is the key for fieldSets[i]
+     */
+    async createIssues(fieldSets) {
+      const res = await request(route`/rest/api/3/issue/bulk`, {
+        method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify({ issueUpdates: fieldSets.map(fields => ({ fields })) }),
+      });
+      let body;
+      try { body = await readJson(res, 'Creating tickets'); } catch (e) {
+        // when every issue is rejected Jira answers 400 with the same per-issue error list
+        if (!(e instanceof ApiError) || !Array.isArray(e.body?.errors)) throw e;
+        body = { issues: [], errors: e.body.errors };
+      }
+      const failed = new Set((body.errors ?? []).map(e => e.failedElementNumber));
+      const keys = (body.issues ?? []).map(i => i.key);
+      const errors = (body.errors ?? []).flatMap(e => [
+        ...(e.elementErrors?.errorMessages ?? []),
+        ...Object.entries(e.elementErrors?.errors ?? {}).map(([k, v]) => `${k}: ${v}`),
+      ]);
+      return { created: fieldSets.map((_, i) => (failed.has(i) ? null : keys.shift() ?? null)), errors: [...new Set(errors)] };
+    },
+  };
+}
