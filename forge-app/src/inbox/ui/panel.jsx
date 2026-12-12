@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, Heading, Inline, Label, Link, LoadingButton, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text } from '@forge/react';
+import ForgeReconciler, { Button, DynamicTable, Heading, Inline, Label, Link, LoadingButton, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { TYPES } from './types.js';
 
@@ -10,7 +10,7 @@ async function call(name, payload) {
   return r;
 }
 
-const SOURCES = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket' };
+const SOURCES = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket', contract: 'API contract' };
 const CONFIDENCE = { high: 'High confidence', medium: 'Medium confidence', low: 'Low confidence' };
 
 const placeOf = (pageTitle, heading) => (heading ? `${heading} (${pageTitle})` : pageTitle);
@@ -58,7 +58,8 @@ function App() {
         </Inline>
       )}
 
-      {findings.map(f => <Finding key={f.id} finding={f} />)}
+      <ContractTable findings={findings.filter(f => f.type === 'contract_mismatch')} />
+      {findings.filter(f => f.type !== 'contract_mismatch').map(f => <Finding key={f.id} finding={f} />)}
       {checked && !findings.length && !checked.problems.length && <Text>No gaps or open questions found.</Text>}
     </Stack>
   );
@@ -78,6 +79,35 @@ function Finding({ finding }) {
       ))}
       {finding.proposedQuestion && <Text>Question to ask: {finding.proposedQuestion}</Text>}
       {finding.proposedEdit && <Text>Suggested edit: {finding.proposedEdit}</Text>}
+    </Stack>
+  );
+}
+
+// API gaps side by side: what the ticket says, what the contract says, and the fix
+const CONTRACT_HEAD = { cells: [{ key: 'ticket', content: 'Ticket says' }, { key: 'contract', content: 'Contract says' }, { key: 'fix', content: 'Fix' }] };
+
+function ContractTable({ findings }) {
+  if (!findings.length) return null;
+  const quote = (f, from) => f.evidence.filter(e => e.from === from).map(e => e.quote).join(', ');
+  const contractUrl = findings.flatMap(f => f.evidence).find(e => e.from === 'contract')?.sourceUrl;
+  return (
+    <Stack space="space.100">
+      <Inline space="space.100" alignBlock="center">
+        <Lozenge appearance={TYPES.contract_mismatch[1]}>{TYPES.contract_mismatch[0]}</Lozenge>
+        <Text><Strong>{findings.length === 1 ? '1 gap' : `${findings.length} gaps`} with the API contract</Strong></Text>
+        {contractUrl && <Link href={contractUrl} openNewTab>Open contract</Link>}
+      </Inline>
+      <DynamicTable
+        head={CONTRACT_HEAD}
+        rows={findings.map(f => ({
+          key: f.id,
+          cells: [
+            { key: 'ticket', content: `“${quote(f, 'ticket')}”` },
+            { key: 'contract', content: quote(f, 'contract') || f.summary },
+            { key: 'fix', content: f.proposedEdit ?? f.proposedQuestion ?? '' },
+          ],
+        }))}
+      />
     </Stack>
   );
 }

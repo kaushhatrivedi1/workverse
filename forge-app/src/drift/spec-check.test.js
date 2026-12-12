@@ -116,7 +116,7 @@ function site(tickets = { 'PROJ-1': 'Anyone can export.', 'PROJ-2': 'Second.' })
   const denied = () => Object.assign(new Error('denied'), { status: 404 });
   return {
     store: createStore(memoryBackend()),
-    confluence: { page: async id => { if (id !== '10') throw denied(); return { ...page, adf: doc(heading('Invoice export', 2), bullets(section.lines), heading('Sign-in', 2), bullets(['Use two-factor codes.'])) }; } },
+    confluence: { jsonAttachments: async () => [], page: async id => { if (id !== '10') throw denied(); return { ...page, adf: doc(heading('Invoice export', 2), bullets(section.lines), heading('Sign-in', 2), bullets(['Use two-factor codes.'])) }; } },
     jira: { issue: async key => { if (!tickets[key]) throw denied(); return { key, summary: 'Export', adf: doc(paragraph(tickets[key])) }; } },
   };
 }

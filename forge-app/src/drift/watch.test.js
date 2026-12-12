@@ -155,7 +155,7 @@ function site() {
   const issues = { 'PROJ-1': 'Export as PDF.', 'PROJ-2': 'Only admins export.', 'PROJ-10': 'Use codes.' };
   const s = {
     store: createStore(memoryBackend()), pages, spec, asked: [],
-    confluence: { page: async id => { if (!pages.has(id)) throw Object.assign(new Error('Reading the Confluence page failed (404)'), { status: 404 }); return pages.get(id); } },
+    confluence: { jsonAttachments: async () => [], page: async id => { if (!pages.has(id)) throw Object.assign(new Error('Reading the Confluence page failed (404)'), { status: 404 }); return pages.get(id); } },
     jira: { issue: async key => ({ key, summary: key, adf: doc(paragraph(issues[key])) }), openIssues: async p => Object.keys(issues).filter(k => k.startsWith(`${p}-`)).reverse().map(key => ({ key, summary: key, adf: doc(paragraph(issues[key])) })) },
     answers: { lines: [], questions: [], changes: [] },
     async model(r) { s.asked.push(r); return JSON.stringify(s.answers); },
