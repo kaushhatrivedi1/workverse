@@ -136,3 +136,15 @@ test('a page comes back with a full link, and a file upload is valid multipart',
   assert.equal(form.get('file').name, 'api.json');
   assert.equal(form.get('minorEdit'), 'true');
 });
+
+test('JSON files on a page are listed with v2 and downloaded with v1', async () => {
+  const { calls, request } = fake([
+    reply(200, { results: [{ id: 'att1', title: 'billing-api.json', mediaType: 'application/json', webuiLink: '/pages/viewpageattachments.action?pageId=10' }, { id: 'att2', title: 'logo.png', mediaType: 'image/png' }], _links: { base: 'https://x.atlassian.net/wiki' } }),
+    reply(200, { openapi: '3.0.3' }),
+  ]);
+  const [file, ...rest] = await confluenceClient(request).jsonAttachments('10');
+  assert.equal(rest.length, 0, 'only JSON files');
+  assert.equal(JSON.parse(file.text).openapi, '3.0.3');
+  assert.equal(file.url, 'https://x.atlassian.net/wiki/pages/viewpageattachments.action?pageId=10');
+  assert.match(calls[1].path, /child\/attachment\/att1\/download/);
+});
