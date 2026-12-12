@@ -10,7 +10,7 @@ async function call(name, payload) {
   return r;
 }
 
-const SOURCES = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket' };
+const SOURCES = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket', contract: 'API contract' };
 const CONFIDENCE = { high: 'High confidence', medium: 'Medium confidence', low: 'Low confidence' };
 
 const placeOf = (pageTitle, heading) => (heading ? `${heading} (${pageTitle})` : pageTitle);
