@@ -60,6 +60,18 @@ export function createStore(backend) {
       await backend.set(key, next);
       return next;
     },
+    /** Records a PM's decision. Only an open finding can be decided, so a second click can't write to Jira twice. */
+    async decideFinding(issueKey, id, decision) {
+      const key = findingKey(issueKey, id);
+      const old = await backend.get(key);
+      if (!old) throw new Error(`No finding ${id} on ${issueKey}`);
+      if (old.status !== 'open') throw new Error(`This finding was already ${old.status}.`);
+      if (!['approved', 'dismissed'].includes(decision.status)) throw new Error(`Unknown decision "${decision.status}"`);
+      const { status, ...rest } = decision;
+      const next = { ...old, status, decision: rest };
+      await backend.set(key, next);
+      return next;
+    },
     findingsForIssue: issueKey => values(`drift:finding:${issueKey}:`),
     findingsForScope: async scope => (await values('drift:finding:')).filter(f => f.scope === scope),
     findingsForProject: projectKey => values(`drift:finding:${projectKey}-`),
