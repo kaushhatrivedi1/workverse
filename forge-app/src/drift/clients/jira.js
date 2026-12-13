@@ -15,6 +15,21 @@ export function jiraClient(request) {
       return { key: r.key, summary: r.fields.summary, adf: r.fields.description };
     },
 
+    /** Adds a comment. `adf` is the comment body as an Atlassian document. */
+    async addComment(key, adf) {
+      const r = await readJson(await request(route`/rest/api/3/issue/${key}/comment`, {
+        method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ body: adf }),
+      }), `Commenting on ${key}`);
+      return { id: r.id };
+    },
+
+    /** Replaces the description. Jira answers 204 with no body. */
+    async setDescription(key, adf) {
+      await readJson(await request(route`/rest/api/3/issue/${key}`, {
+        method: 'PUT', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ fields: { description: adf } }),
+      }), `Editing ${key}`);
+    },
+
     /** Up to 100 of a project's unfinished issues, the most recently changed ones if there are more. */
     async openIssues(projectKey) {
       const jql = `project = "${projectKey}" AND statusCategory != Done ORDER BY updated DESC`;
