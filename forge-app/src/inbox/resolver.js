@@ -1,5 +1,6 @@
 // Back end of the Drift inbox page.
 import Resolver from '@forge/resolver';
+import { decide } from '../drift/approve.js';
 import { isComplete, loadDemo } from '../demo-data/load.js';
 import { tickets } from '../demo-data/scenario.js';
 import { confluence, isOpen, jira, needsAccess, store } from './shared.js';
@@ -35,10 +36,39 @@ async function startCheck(records, options) {
 
 const resolver = new Resolver();
 
+const RECENT = 10; // decided findings shown under the open ones
+
+// open findings, most confident first; then the latest decisions
+async function findingsView(projectKey) {
+  const all = await store.findingsForProject(projectKey);
+  const rank = { high: 0, medium: 1, low: 2 };
+  const show = ({ id, type, issueKey, summary, evidence, proposedEdit, proposedQuestion, confidence, status, decision }) =>
+    ({ id, type, issueKey, summary, evidence, proposedEdit, proposedQuestion, confidence, status, decision });
+  return {
+    findings: all.filter(isOpen).sort((a, b) => rank[a.confidence] - rank[b.confidence] || a.issueKey.localeCompare(b.issueKey, undefined, { numeric: true })).map(show),
+    decided: all.filter(f => !isOpen(f) && f.decision).sort((a, b) => b.decision.at.localeCompare(a.decision.at)).slice(0, RECENT).map(show),
+  };
+}
+
 resolver.define('overview', async req => {
   const projectKey = projectKeyOf(req);
-  const [demo, findings, pages] = await Promise.all([store.getDemo(projectKey), store.findingsForProject(projectKey), watchedPages(projectKey)]);
-  return { demo: demoView(demo), pages, findings: findings.filter(isOpen).map(({ id, type, issueKey, summary }) => ({ id, type, issueKey, summary })) };
+  const [demo, findings, pages] = await Promise.all([store.getDemo(projectKey), findingsView(projectKey), watchedPages(projectKey)]);
+  return { demo: demoView(demo), pages, ...findings };
+});
+
+// Approve (with the PM's own wording, if they edited it) or dismiss. Runs as the PM, so Jira applies their permissions.
+resolver.define('decide', async req => {
+  const projectKey = projectKeyOf(req);
+  const { issueKey, id, action, text } = req.payload;
+  if (typeof issueKey !== 'string' || !issueKey.startsWith(`${projectKey}-`)) return { error: 'That ticket is not in this project.' };
+  try {
+    await decide({ issueKey, id, action, text, accountId: req.context.accountId, jira: jira(), store });
+    return findingsView(projectKey);
+  } catch (e) {
+    if (needsAccess(e)) throw e;
+    console.error(`decide: ${e.message}`);
+    return { error: e.message, ...(await findingsView(projectKey)) };
+  }
 });
 
 resolver.define('checkPage', async req => {
