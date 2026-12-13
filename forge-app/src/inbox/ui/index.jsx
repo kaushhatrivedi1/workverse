@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, DynamicTable, EmptyState, Heading, Inline, Label, Link, LoadingButton, Lozenge, SectionMessage, Select, Spinner, Stack, Text } from '@forge/react';
+import ForgeReconciler, { Box, Button, ButtonGroup, DynamicTable, EmptyState, Heading, Inline, Label, Link, LoadingButton, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, TextArea, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { TYPES } from './types.js';
 
@@ -28,7 +28,8 @@ function App() {
   const loaded = Boolean(data.demo?.complete);
   return (
     <Stack space="space.400">
-      {(loaded || data.findings.length > 0) && <Findings findings={data.findings} />}
+      {(loaded || data.findings.length > 0) && <Findings findings={data.findings} onChange={r => onLoad({ findings: r.findings, decided: r.decided })} />}
+      {data.decided?.length > 0 && <Decided decided={data.decided} />}
       {data.pages.length > 0 && <Pages pages={data.pages} onPages={pages => onLoad({ pages })} />}
       {loaded ? <DemoLoaded demo={data.demo} onLoad={onLoad} /> : <DemoLoader demo={data.demo} onLoad={onLoad} />}
     </Stack>
@@ -83,16 +84,95 @@ function DemoLoader({ demo, onLoad, fresh = false, onCancel }) {
 
 const HEAD = { cells: [{ key: 'key', content: 'Ticket' }, { key: 'summary', content: 'Summary' }, { key: 'section', content: 'Spec section' }] };
 
-function Findings({ findings }) {
-  if (!findings.length) return <EmptyState header="No findings yet" description="Changes to a spec or meeting notes are checked automatically. You can also open a ticket and check it." />;
+const SOURCES = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket', contract: 'API contract', live: 'Meeting notes' };
+const CONFIDENCE = { high: 'High confidence', medium: 'Medium confidence', low: 'Low confidence' };
+const card = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.200' });
+
+// Every open finding, with its evidence and what approving it would write. Nothing reaches Jira until Approve.
+function Findings({ findings, onChange }) {
+  const [error, setError] = useState(null);
+  if (!findings.length) return <EmptyState header="Nothing to review" description="Changes to a spec or meeting notes are checked automatically. You can also open a ticket and check it." />;
+  const act = async payload => {
+    setError(null);
+    try {
+      const r = await invoke('decide', payload);
+      if (r.error) setError(r.error);
+      if (r.findings) onChange(r);
+    } catch (e) { setError(errorText(e)); }
+  };
+  return (
+    <Stack space="space.200">
+      <Heading size="medium">To review ({findings.length})</Heading>
+      <Text>Approve writes to Jira: an edit is added to the ticket's description under "Agreed changes", a question is posted as a comment. Dismiss writes nothing.</Text>
+      {error && <SectionMessage appearance="error" title="Jira wasn't changed"><Text>{error}</Text></SectionMessage>}
+      {findings.map(f => <FindingCard key={`${f.issueKey}:${f.id}`} finding={f} onAct={act} />)}
+    </Stack>
+  );
+}
+
+function FindingCard({ finding: f, onAct }) {
+  const [busy, setBusy] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const proposed = f.proposedEdit ?? f.proposedQuestion ?? '';
+  const [text, setText] = useState(proposed);
+  const isEdit = Boolean(f.proposedEdit);
+  const go = async (action, payload = {}) => { setBusy(action); await onAct({ issueKey: f.issueKey, id: f.id, action, ...payload }); setBusy(null); };
+  return (
+    <Box xcss={card}>
+      <Stack space="space.100">
+        <Inline space="space.100" alignBlock="center">
+          <Lozenge appearance={TYPES[f.type][1]}>{TYPES[f.type][0]}</Lozenge>
+          <TicketLink issueKey={f.issueKey} />
+          <Text>{CONFIDENCE[f.confidence]}</Text>
+        </Inline>
+        <Text><Strong>{f.summary}</Strong></Text>
+        {f.evidence.map(e => (
+          <Text key={e.quote}>{SOURCES[e.from] ?? 'Source'}: “{e.quote}”{e.from !== 'ticket' && e.sourceUrl && <> <Link href={e.sourceUrl} openNewTab>Open</Link></>}</Text>
+        ))}
+        {editing ? (
+          <Stack space="space.050">
+            <Label labelFor={`t-${f.id}`}>{isEdit ? 'Add to the description' : 'Question to post'}</Label>
+            <TextArea id={`t-${f.id}`} value={text} onChange={e => setText(e.target.value)} />
+          </Stack>
+        ) : (
+          proposed && <Text>{isEdit ? 'Add to the description' : 'Ask'}: {proposed}</Text>
+        )}
+        <ButtonGroup>
+          {editing ? (
+            <>
+              <LoadingButton appearance="primary" isLoading={busy === 'approve'} isDisabled={Boolean(busy) || !text.trim()} onClick={() => go('approve', { text })}>Approve as edited</LoadingButton>
+              <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => { setEditing(false); setText(proposed); }}>Cancel</Button>
+            </>
+          ) : (
+            <>
+              <LoadingButton appearance="primary" isLoading={busy === 'approve'} isDisabled={Boolean(busy) || !proposed} onClick={() => go('approve')}>Approve</LoadingButton>
+              <Button isDisabled={Boolean(busy)} onClick={() => setEditing(true)}>Edit</Button>
+              <LoadingButton appearance="subtle" isLoading={busy === 'dismiss'} isDisabled={Boolean(busy)} onClick={() => go('dismiss')}>Dismiss</LoadingButton>
+            </>
+          )}
+        </ButtonGroup>
+      </Stack>
+    </Box>
+  );
+}
+
+const WROTE = { description: 'description', comment: 'comment' };
+function Decided({ decided }) {
   return (
     <Stack space="space.100">
-      <Heading size="medium">Findings</Heading>
+      <Heading size="small">Recently decided</Heading>
       <DynamicTable
-        head={{ cells: [{ key: 'key', content: 'Ticket' }, { key: 'type', content: 'Type' }, { key: 'summary', content: 'Finding' }] }}
-        rows={findings.map(f => ({
-          key: f.id,
-          cells: [{ key: 'key', content: <TicketLink issueKey={f.issueKey} /> }, { key: 'type', content: <Lozenge appearance={TYPES[f.type][1]}>{TYPES[f.type][0]}</Lozenge> }, { key: 'summary', content: f.summary }],
+        head={{ cells: [{ key: 'key', content: 'Ticket' }, { key: 'summary', content: 'Finding' }, { key: 'decision', content: 'Decision' }, { key: 'when', content: 'When' }] }}
+        rows={decided.map(f => ({
+          key: `${f.issueKey}:${f.id}`,
+          cells: [
+            { key: 'key', content: <TicketLink issueKey={f.issueKey} /> },
+            { key: 'summary', content: f.summary },
+            { key: 'decision', content: f.status === 'approved'
+              ? <Lozenge appearance="success">{`Approved${f.decision.edited ? ' as edited' : ''}: ${f.decision.wrote.map(w => WROTE[w]).join(' and ')}`}</Lozenge>
+              : <Lozenge>Dismissed</Lozenge> },
+            { key: 'when', content: new Date(f.decision.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) },
+          ],
         }))}
       />
     </Stack>
