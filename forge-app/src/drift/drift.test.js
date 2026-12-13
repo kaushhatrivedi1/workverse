@@ -148,3 +148,14 @@ test('JSON files on a page are listed with v2 and downloaded with v1', async () 
   assert.equal(file.url, 'https://x.atlassian.net/wiki/pages/viewpageattachments.action?pageId=10');
   assert.match(calls[1].path, /child\/attachment\/att1\/download/);
 });
+
+test('comments and description edits go to the right Jira endpoints', async () => {
+  const { calls, request } = fake([reply(201, { id: '100' }), { ok: true, status: 204, text: async () => '' }]);
+  const j = jiraClient(request);
+  assert.deepEqual(await j.addComment('PROJ-1', { type: 'doc' }), { id: '100' });
+  await j.setDescription('PROJ-1', { type: 'doc', content: [] });
+  assert.match(calls[0].path, /issue\/PROJ-1\/comment$/);
+  assert.equal(JSON.parse(calls[0].init.body).body.type, 'doc');
+  assert.equal(calls[1].init.method, 'PUT');
+  assert.deepEqual(JSON.parse(calls[1].init.body), { fields: { description: { type: 'doc', content: [] } } });
+});
