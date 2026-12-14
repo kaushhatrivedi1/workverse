@@ -1,6 +1,7 @@
 // The work behind the issue panel: link a ticket to a spec section, and check it against that section.
 // Takes its Jira, Confluence, storage and model from the caller, so it runs the same from a button, an event or a test.
 import { adfBlocks, adfLines, adfSections } from './adf.js';
+import { checkContracts, contractScope, explainFile } from './contract-check.js';
 import { matchLines } from './lines.js';
 import { NoRecording } from './llm/recorded.js';
 import { checkSection, specScope } from './spec-check.js';
@@ -33,6 +34,8 @@ export async function unlinkTicket({ issueKey, pageId, section, store }) {
     const others = (await store.findingsForScope(scope)).filter(f => f.issueKey !== issueKey);
     await store.replaceFindings(scope, others);
   }
+  // the API file belongs to the page, so it still applies while another section of that page is linked
+  if (!(await store.linksForIssue(issueKey)).some(l => l.pageId === pageId)) await store.replaceFindings(contractScope(pageId, issueKey), []);
 }
 
 /** The spec section this ticket seems to be about, from pages this project already links to. */
@@ -100,17 +103,25 @@ export const explain = e => (e instanceof NoRecording
   ? 'No AI model is connected yet, so only unedited demo data can be checked.'
   : `The AI check didn't finish. ${e.message}`);
 
-/** Checks every spec section the ticket is linked to, together with the other tickets linked there. */
+/** Checks every spec section the ticket is linked to, together with the other tickets linked there, and the pages' API files. */
 export async function analyseTicket({ issueKey, jira, confluence, store, model }) {
   const problems = new Set();
+  const pages = new Map();
   for (const link of await store.linksForIssue(issueKey)) {
     const page = await confluence.page(link.pageId).catch(skipUnreadable);
     if (!page) { problems.add(`"${link.pageTitle}" was deleted, or you don't have access to it. Link this ticket to another page.`); continue; }
+    pages.set(page.id, page);
     const section = linkedSection(page, link.sectionId);
     if (!section) { problems.add(`"${link.heading}" is no longer on the page "${page.title}". Link this ticket again.`); continue; }
     for (const e of await checkSpecSection({ page, section, first: issueKey, jira, store, model })) {
       console.error(`Checking "${section.heading}": ${e.message}`);
       problems.add(explain(e));
+    }
+  }
+  for (const page of pages.values()) {
+    for (const e of await checkContracts({ page, issueKeys: [issueKey], jira, confluence, store }).catch(e => [e])) {
+      console.error(`API file on ${page.id}: ${e.message}`);
+      problems.add(explainFile(e));
     }
   }
   return { findings: (await store.findingsForIssue(issueKey)).filter(f => f.status === 'open'), problems: [...problems] };

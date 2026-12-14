@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { route } from '@forge/api';
 import { readJson } from './http.js';
 
+const MAX_FILE = 5 * 1024 * 1024;
+
 export function confluenceClient(request) {
   return {
     /** Spaces this user can see, shared ones before personal ones. */
@@ -22,6 +24,19 @@ export function confluenceClient(request) {
     async page(id) {
       const p = await readJson(await request(route`/wiki/api/v2/pages/${id}?body-format=atlas_doc_format`, { headers: { accept: 'application/json' } }), 'Reading the Confluence page');
       return { id: p.id, title: p.title, spaceId: p.spaceId, version: p.version?.number ?? 1, url: `${p._links?.base ?? ''}${p._links?.webui ?? ''}`, adf: JSON.parse(p.body.atlas_doc_format.value) };
+    },
+
+    /** JSON files attached to a page, newest first. Big ones are skipped, since the app would run out of memory. */
+    async jsonFiles(pageId) {
+      const r = await readJson(await request(route`/wiki/api/v2/pages/${pageId}/attachments?sort=-modified-date&limit=100`, { headers: { accept: 'application/json' } }), 'Reading attachments');
+      return r.results.filter(a => (/\.json$/i.test(a.title) || /json/.test(a.mediaType ?? '')) && (a.fileSize ?? 0) <= MAX_FILE).slice(0, 5)
+        .map(a => ({ id: a.id, name: a.title, url: a.webuiLink && r._links?.base ? `${r._links.base}${a.webuiLink}` : undefined }));
+    },
+
+    async fileText(pageId, id) {
+      const res = await request(route`/wiki/rest/api/content/${pageId}/child/attachment/${id}/download`);
+      if (!res.ok) await readJson(res, 'Downloading the file'); // throws, with the reason
+      return res.text();
     },
 
     async createPage({ spaceId, title, html }) {

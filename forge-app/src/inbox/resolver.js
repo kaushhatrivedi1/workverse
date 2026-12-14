@@ -2,7 +2,9 @@
 import Resolver from '@forge/resolver';
 import { isComplete, loadDemo } from '../demo-data/load.js';
 import { tickets } from '../demo-data/scenario.js';
-import { confluence, isOpen, jira, needsAccess, store } from './shared.js';
+import { watchedPages } from '../drift/watch.js';
+import { defineReview, reviewable } from './review.js';
+import { confluence, jira, needsAccess, store } from './shared.js';
 import { queueCheck } from './watcher.js';
 
 // the project comes from Jira's own context, never from what the page sends
@@ -18,15 +20,6 @@ function demoView(demo) {
   };
 }
 
-// The pages the app keeps an eye on for this project: every linked spec, and meeting notes in the same spaces.
-async function watchedPages(projectKey) {
-  const [links, records] = await Promise.all([store.linksForProject(projectKey), store.allPages()]);
-  const spaces = new Set(links.map(l => l.spaceId).filter(Boolean));
-  const list = new Map(links.map(l => [l.pageId, { pageId: l.pageId, title: l.pageTitle, url: l.pageUrl, spaceId: l.spaceId, state: 'new' }]));
-  for (const r of records) if (list.has(r.pageId) || (r.kind === 'meeting' && spaces.has(r.spaceId))) list.set(r.pageId, r);
-  return [...list.values()].sort((a, b) => a.title.localeCompare(b.title));
-}
-
 // Shows the pages as being checked straight away, rather than when the job gets its turn
 async function startCheck(records, options) {
   await Promise.all(records.map(({ error, ...r }) => store.savePage({ ...r, state: 'checking', at: new Date().toISOString() })));
@@ -37,19 +30,21 @@ const resolver = new Resolver();
 
 resolver.define('overview', async req => {
   const projectKey = projectKeyOf(req);
-  const [demo, findings, pages] = await Promise.all([store.getDemo(projectKey), store.findingsForProject(projectKey), watchedPages(projectKey)]);
-  return { demo: demoView(demo), pages, findings: findings.filter(isOpen).map(({ id, type, issueKey, summary }) => ({ id, type, issueKey, summary })) };
+  const [demo, findings, pages] = await Promise.all([store.getDemo(projectKey), store.findingsForProject(projectKey), watchedPages(store, projectKey)]);
+  return { projectKey, demo: demoView(demo), pages, ...(await reviewable(findings)) };
 });
+
+defineReview(resolver, (req, issueKey) => issueKey.startsWith(`${projectKeyOf(req)}-`));
 
 resolver.define('checkPage', async req => {
   const projectKey = projectKeyOf(req);
-  const watched = (await watchedPages(projectKey)).find(p => p.pageId === req.payload.pageId);
+  const watched = (await watchedPages(store, projectKey)).find(p => p.pageId === req.payload.pageId);
   if (!watched) return { error: 'This page is no longer watched. Reload to see the current list.' };
   try {
     await confluence().page(watched.pageId); // the check runs as the app, so first make sure this person can see the page
     const record = await store.getPage(watched.pageId);
     await startCheck([record ?? { ...watched, kind: 'spec' }], { full: true });
-    return { pages: await watchedPages(projectKey) };
+    return { pages: await watchedPages(store, projectKey) };
   } catch (e) {
     if (needsAccess(e)) throw e;
     console.error(e.message);
@@ -73,7 +68,7 @@ resolver.define('loadDemo', async req => {
     // The app ignores its own page events, so it starts the first check itself. Jira's search takes a moment to find new tickets.
     const record = (kind, { id, title, url }) => ({ pageId: id, title, url, spaceId: demo.spaceId, kind });
     await startCheck([record('meeting', demo.pages.meeting), record('spec', demo.pages.spec)], { full: true, delayInSeconds: 15 });
-    return { demo: demoView(demo), pages: await watchedPages(projectKey) };
+    return { demo: demoView(demo), pages: await watchedPages(store, projectKey) };
   } catch (e) {
     if (needsAccess(e)) throw e;
     console.error(e.message);

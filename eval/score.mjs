@@ -13,3 +13,14 @@ export function score(expected, findings) {
     falseAlarms: findings.filter(f => !expected.some(e => hits(e, f))),
   };
 }
+
+/**
+ * The same, for a report. Questions are a matter of opinion, so only the planted ones are scored. The rest are for a
+ * person to judge, except on tickets that were written to need none: a question there is a false alarm.
+ */
+export function split(wanted, findings, all) {
+  const { caught, missed, falseAlarms } = score(wanted, findings);
+  const busy = new Set(all.map(e => e.ref));
+  const isOpinion = f => f.type === 'unknown' && busy.has(f.ref);
+  return { caught, missed, wrong: falseAlarms.filter(f => !isOpinion(f)), opinions: falseAlarms.filter(isOpinion) };
+}

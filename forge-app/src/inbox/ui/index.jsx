@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, DynamicTable, EmptyState, Heading, Inline, Label, Link, LoadingButton, Lozenge, SectionMessage, Select, Spinner, Stack, Text } from '@forge/react';
-import { invoke } from '@forge/bridge';
-import { TYPES } from './types.js';
-
-const errorText = e => e?.message || 'Something went wrong. Reload the page and try again.';
+import ForgeReconciler, { Button, DynamicTable, EmptyState, Heading, Inline, Label, Link, LoadingButton, Lozenge, ModalTransition, SectionMessage, Select, Spinner, Stack, Text, User } from '@forge/react';
+import { invoke, rovo } from '@forge/bridge';
+import { call, errorText } from './call.js';
+import { Review } from './review.jsx';
+import { CONFIDENCE, TYPES } from './types.js';
 
 // a page check that has said nothing for this long isn't coming back
 const STUCK = 15 * 60 * 1000;
@@ -25,10 +25,13 @@ function App() {
   if (error && !data) return <SectionMessage appearance="error" title="Couldn't load the inbox"><Text>{error}</Text></SectionMessage>;
   if (!data) return <Spinner label="Loading" />;
   const onLoad = r => setData(d => ({ ...d, ...r }));
+  const refresh = () => invoke('overview').then(setData, () => {});
   const loaded = Boolean(data.demo?.complete);
   return (
     <Stack space="space.400">
-      {(loaded || data.findings.length > 0) && <Findings findings={data.findings} />}
+      <Problems pages={data.pages} />
+      {(loaded || data.pages.length > 0) && <Findings data={data} refresh={refresh} />}
+      {data.decided.length > 0 && <Decided decided={data.decided} refresh={refresh} />}
       {data.pages.length > 0 && <Pages pages={data.pages} onPages={pages => onLoad({ pages })} />}
       {loaded ? <DemoLoaded demo={data.demo} onLoad={onLoad} /> : <DemoLoader demo={data.demo} onLoad={onLoad} />}
     </Stack>
@@ -83,18 +86,105 @@ function DemoLoader({ demo, onLoad, fresh = false, onCancel }) {
 
 const HEAD = { cells: [{ key: 'key', content: 'Ticket' }, { key: 'summary', content: 'Summary' }, { key: 'section', content: 'Spec section' }] };
 
-function Findings({ findings }) {
-  if (!findings.length) return <EmptyState header="No findings yet" description="Changes to a spec or meeting notes are checked automatically. You can also open a ticket and check it." />;
+// Opens the Drift agent in Rovo chat. Not shown on sites without Rovo.
+function AskRovo({ projectKey }) {
+  const [on, setOn] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => { rovo.isEnabled().then(setOn, () => {}); }, []);
+  if (!on) return null;
+  const ask = () => rovo.open({ type: 'forge', agentKey: 'drift-agent', agentName: 'Drift', prompt: `What don't we know yet about project ${projectKey}?` })
+    .then(() => setError(null), e => setError(errorText(e)));
+  return <>{error && <Text>{error}</Text>}<Button onClick={ask}>Ask Rovo</Button></>;
+}
+
+// A check that failed looks just like a check that found nothing, so say it where nobody can miss it
+function Problems({ pages }) {
+  const bad = pages.filter(p => !isChecking(p) && (p.error || p.warning));
+  if (!bad.length) return null;
+  return (
+    <SectionMessage appearance="warning" title="Some pages couldn't be fully checked">
+      {bad.map(p => <Text key={p.pageId}><Link href={p.url} openNewTab>{p.title}</Link>: {p.error ?? p.warning}</Text>)}
+    </SectionMessage>
+  );
+}
+
+const ORDER = ['meeting_change', 'contract_mismatch', 'spec_mismatch', 'demo_gap', 'unknown'];
+const ALL = { label: 'All findings', value: '' };
+
+function Findings({ data, refresh }) {
+  const { open, hidden, projectKey, pages } = data;
+  const [only, setOnly] = useState(ALL);
+  const [reviewing, setReviewing] = useState(null);
+  const count = type => open.filter(f => f.type === type).length;
+  const kinds = ORDER.filter(count);
+  const choices = [{ ...ALL, label: `All findings (${open.length})` }, ...kinds.map(t => ({ value: t, label: `${TYPES[t][0]} (${count(t)})` }))];
+  const type = kinds.includes(only.value) ? only.value : ''; // the last one of a kind may just have been decided
+  const rows = open.filter(f => !type || f.type === type)
+    // finished tickets first: their gaps are about to be shown to the client
+    .sort((a, b) => b.done - a.done || ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || a.issueKey.localeCompare(b.issueKey, undefined, { numeric: true }));
   return (
     <Stack space="space.100">
-      <Heading size="medium">Findings</Heading>
-      <DynamicTable
-        head={{ cells: [{ key: 'key', content: 'Ticket' }, { key: 'type', content: 'Type' }, { key: 'summary', content: 'Finding' }] }}
-        rows={findings.map(f => ({
-          key: f.id,
-          cells: [{ key: 'key', content: <TicketLink issueKey={f.issueKey} /> }, { key: 'type', content: <Lozenge appearance={TYPES[f.type][1]}>{TYPES[f.type][0]}</Lozenge> }, { key: 'summary', content: f.summary }],
-        }))}
-      />
+      <Inline spread="space-between" alignBlock="center">
+        <Heading size="medium">Findings</Heading>
+        <AskRovo projectKey={projectKey} />
+      </Inline>
+      {hidden > 0 && <Text>{hidden === 1 ? '1 finding is' : `${hidden} findings are`} hidden because you can't open the page or ticket.</Text>}
+      {!open.length && (pages.some(isChecking)
+        ? <Text>Checking your pages. Findings will appear here.</Text>
+        : <EmptyState header="Nothing to review" description="Changes to a spec, meeting notes or API file are checked automatically. You can also open a ticket and check it." />)}
+      {open.length > 0 && (
+        <>
+          <Label labelFor="only">Show</Label>
+          <Select inputId="only" options={choices} value={choices.find(c => c.value === type)} onChange={setOnly} />
+          <DynamicTable
+            rowsPerPage={25}
+            head={{ cells: [{ key: 'key', content: 'Ticket' }, { key: 'type', content: 'Type' }, { key: 'summary', content: 'Finding' }, { key: 'sure', content: 'Confidence' }, { key: 'review', content: '' }] }}
+            rows={rows.map(f => ({
+              key: f.id,
+              cells: [
+                { key: 'key', content: <Stack><TicketLink issueKey={f.issueKey} />{f.done && <Lozenge appearance="success">Finished</Lozenge>}</Stack> },
+                { key: 'type', content: <Lozenge appearance={TYPES[f.type][1]}>{TYPES[f.type][0]}</Lozenge> },
+                { key: 'summary', content: f.summary },
+                { key: 'sure', content: CONFIDENCE[f.confidence].split(' ')[0] },
+                { key: 'review', content: <Button spacing="compact" onClick={() => setReviewing(f)}>Review</Button> },
+              ],
+            }))}
+          />
+        </>
+      )}
+      <ModalTransition>
+        {reviewing && <Review key={reviewing.id} row={reviewing} onClose={() => setReviewing(null)} onDone={() => { setReviewing(null); refresh(); }} />}
+      </ModalTransition>
+    </Stack>
+  );
+}
+
+const resultOf = f => (f.stuck ? 'This may not have reached Jira. Check the ticket.' : f.result === 'dismissed' ? 'Dismissed' : f.how === 'edit' ? 'Ticket updated' : 'Comment posted');
+
+function Decided({ decided, refresh }) {
+  const [shown, setShown] = useState(false);
+  const [error, setError] = useState(null);
+  const reopen = f => call('reopen', { issueKey: f.issueKey, id: f.id }).then(() => { setError(null); refresh(); }, e => setError(errorText(e)));
+  return (
+    <Stack space="space.100">
+      <Inline><Button appearance="subtle" onClick={() => setShown(!shown)}>{shown ? 'Hide decided findings' : `Show decided findings (${decided.length})`}</Button></Inline>
+      {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
+      {shown && (
+        <DynamicTable
+          rowsPerPage={25}
+          head={{ cells: [{ key: 'key', content: 'Ticket' }, { key: 'summary', content: 'Finding' }, { key: 'result', content: 'Decision' }, { key: 'by', content: 'By' }, { key: 'reopen', content: '' }] }}
+          rows={decided.map(f => ({
+            key: f.id,
+            cells: [
+              { key: 'key', content: <TicketLink issueKey={f.issueKey} /> },
+              { key: 'summary', content: f.summary },
+              { key: 'result', content: resultOf(f) },
+              { key: 'by', content: f.by ? <User accountId={f.by} /> : '' },
+              { key: 'reopen', content: f.canReopen ? <Button spacing="compact" onClick={() => reopen(f)}>Reopen</Button> : '' },
+            ],
+          }))}
+        />
+      )}
     </Stack>
   );
 }
@@ -134,7 +224,8 @@ function pageState(p) {
   if (isChecking(p)) return 'Checking now';
   if (p.state === 'new') return 'Not yet';
   if (p.state === 'checking') return "The last check didn't finish";
-  return p.error ?? new Date(p.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  const when = new Date(p.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  return p.error ? `Failed, ${when}` : when;
 }
 
 const TicketLink = ({ issueKey }) => <Link href={`/browse/${issueKey}`} openNewTab>{issueKey}</Link>;
