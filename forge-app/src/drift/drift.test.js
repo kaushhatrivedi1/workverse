@@ -40,7 +40,7 @@ test('analysing again updates an open finding and leaves a decided one alone', a
   assert.equal(again.summary, 'Clearer wording');
   assert.equal(again.createdAt, first.createdAt);
 
-  await store.setFindingStatus('PROJ-4', first.id, 'dismissed');
+  await store.decideFinding('PROJ-4', first.id, 'dismissed');
   await store.upsertFinding(finding({ summary: 'Back again' }));
   const all = await store.findingsForIssue('PROJ-4');
   assert.equal(all.length, 1);

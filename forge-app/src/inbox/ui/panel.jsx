@@ -1,17 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, Heading, Inline, Label, Link, LoadingButton, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text } from '@forge/react';
-import { invoke } from '@forge/bridge';
-import { TYPES } from './types.js';
-
-// Resolvers answer with { error } for anything the reader can act on
-async function call(name, payload) {
-  const r = await invoke(name, payload);
-  if (r.error) throw new Error(r.error);
-  return r;
-}
-
-const SOURCES = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket' };
-const CONFIDENCE = { high: 'High confidence', medium: 'Medium confidence', low: 'Low confidence' };
+import ForgeReconciler, { Button, Heading, Inline, Label, Link, LoadingButton, ModalTransition, SectionMessage, Select, Spinner, Stack, Strong, Text } from '@forge/react';
+import { call } from './call.js';
+import { Details, Review } from './review.jsx';
 
 const placeOf = (pageTitle, heading) => (heading ? `${heading} (${pageTitle})` : pageTitle);
 
@@ -21,6 +11,7 @@ function App() {
   const [error, setError] = useState(null);
   const [checked, setChecked] = useState(null); // { problems } once a check has finished
   const [adding, setAdding] = useState(false);
+  const [reviewing, setReviewing] = useState(null);
 
   const run = async (name, payload) => {
     setBusy(name); setError(null);
@@ -58,26 +49,22 @@ function App() {
         </Inline>
       )}
 
-      {findings.map(f => <Finding key={f.id} finding={f} />)}
+      {findings.map(f => <Finding key={f.id} finding={f} onReview={() => setReviewing(f)} />)}
       {checked && !findings.length && !checked.problems.length && <Text>No gaps or open questions found.</Text>}
+      <ModalTransition>
+        {reviewing && <Review key={reviewing.id} row={reviewing} onClose={() => setReviewing(null)} onDone={() => { setReviewing(null); run('panel'); }} />}
+      </ModalTransition>
     </Stack>
   );
 }
 
-function Finding({ finding }) {
-  const [label, appearance] = TYPES[finding.type];
+function Finding({ finding, onReview }) {
   return (
-    <Stack space="space.050">
-      <Inline space="space.100" alignBlock="center">
-        <Lozenge appearance={appearance}>{label}</Lozenge>
-        <Text>{CONFIDENCE[finding.confidence]}</Text>
-      </Inline>
-      <Text><Strong>{finding.summary}</Strong></Text>
-      {finding.evidence.map(e => (
-        <Text key={e.quote}>{SOURCES[e.from]}: “{e.quote}”{e.from !== 'ticket' && <> <Link href={e.sourceUrl} openNewTab>Open</Link></>}</Text>
-      ))}
+    <Stack space="space.100">
+      <Details finding={finding} />
       {finding.proposedQuestion && <Text>Question to ask: {finding.proposedQuestion}</Text>}
-      {finding.proposedEdit && <Text>Suggested edit: {finding.proposedEdit}</Text>}
+      {finding.proposedEdit && <Text>Suggested edit: {finding.proposedEdit.replace(/`/g, '')}</Text>}
+      <Inline><Button spacing="compact" onClick={onReview}>Review</Button></Inline>
     </Stack>
   );
 }
