@@ -162,7 +162,7 @@ function Findings({ data, refresh }) {
         <Heading size="medium">Findings</Heading>
         <AskRovo projectKey={projectKey} />
       </Inline>
-      <Savings open={open} decided={data.decided} />
+      <Savings open={open} decided={data.decided} cost={data.cost} />
       {hidden > 0 && <Text>{hidden === 1 ? '1 finding is' : `${hidden} findings are`} hidden because you can't open the page or ticket.</Text>}
       {!open.length && (pages.some(isChecking)
         ? <Text>Checking your pages. Findings will appear here.</Text>
@@ -181,7 +181,7 @@ function Findings({ data, refresh }) {
                 { key: 'type', content: <Lozenge appearance={TYPES[f.type][1]}>{TYPES[f.type][0]}</Lozenge> },
                 { key: 'summary', content: f.summary },
                 { key: 'sure', content: CONFIDENCE[f.confidence].split(' ')[0] },
-                { key: 'saves', content: `${hoursSaved(f)} h` },
+                { key: 'saves', content: `${hoursSaved(f, data.cost)} h` },
                 { key: 'review', content: <Button spacing="compact" onClick={() => setReviewing(f)}>Review</Button> },
               ],
             }))}
@@ -196,9 +196,9 @@ function Findings({ data, refresh }) {
 }
 
 // The cost of fixing a requirement late, in hours the team keeps. Shown with its assumptions so a PM can question it.
-function Savings({ open, decided }) {
-  const ahead = savings(open);
-  const kept = savings(decided.filter(f => f.result === 'approved' && !f.stuck));
+function Savings({ open, decided, cost }) {
+  const ahead = savings(open, cost);
+  const kept = savings(decided.filter(f => f.result === 'approved' && !f.stuck), cost);
   if (!ahead.findings && !kept.findings) return null;
   const money = n => `$${n.toLocaleString('en-US')}`;
   return (

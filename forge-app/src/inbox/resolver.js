@@ -6,7 +6,8 @@ import { applyAnswers, questionsPage, questionsToAsk, readAnswers } from '../dri
 import { alignment, recordScore } from '../drift/score.js';
 import { watchedPages } from '../drift/watch.js';
 import { defineReview, reviewable } from './review.js';
-import { confluence, jira, needsAccess, store } from './shared.js';
+import { config, confluence, jira, needsAccess, store } from './shared.js';
+import { atLeast } from '../drift/config.js';
 import { queueCheck } from './watcher.js';
 
 // the project comes from Jira's own context, never from what the page sends
@@ -43,9 +44,11 @@ const resolver = new Resolver();
 resolver.define('overview', async req => {
   const projectKey = projectKeyOf(req);
   const [demo, findings, pages, links] = await Promise.all([store.getDemo(projectKey), store.findingsForProject(projectKey), watchedPages(store, projectKey), store.linksForProject(projectKey)]);
-  const score = alignment({ links, findings });
+  const cfg = await config();
+  const shown = findings.filter(f => f.status !== 'open' || atLeast(f.confidence, cfg.findings.minConfidence));
+  const score = alignment({ links, findings: shown }, cfg.score.countFrom);
   const trend = await recordScore(store, projectKey, score);
-  return { projectKey, demo: demoView(demo), pages, score, trend, client: await clientView(projectKey, findings), ...(await reviewable(findings)) };
+  return { projectKey, demo: demoView(demo), pages, score, trend, cost: cfg.cost, client: await clientView(projectKey, shown), ...(await reviewable(shown)) };
 });
 
 defineReview(resolver, (req, issueKey) => issueKey.startsWith(`${projectKeyOf(req)}-`));
