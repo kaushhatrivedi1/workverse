@@ -34,6 +34,12 @@ function IncidentView({ ix, analysis, id, time, onSelect, source }) {
   const asset = inc.rootCause && ix.assets.get(inc.rootCause.assetId);
   const tech = inc.routing?.techId && ix.techs.get(inc.routing.techId);
   const repeat = asset && ix.repeatAssets.get(asset.id);
+  // demo tickets live only in this browser: show exactly what would be written instead of writing it
+  const preview = () => {
+    const keys = inc.tickets;
+    const main = keys[0];
+    setApplied(`Demo preview: would link ${Math.max(0, keys.length - 1)} duplicates to ${main}${tech ? `, comment with the root cause, and assign it to ${tech.name}` : ' and comment with the root cause'}. Nothing was written.`);
+  };
   const apply = () => api.apply({ incident: inc, techName: tech?.name }).then(r => setApplied(`Linked ${r.linked} duplicates to ${r.commentedOn}${r.assigned ? `, assigned to ${r.assigned}` : ''}`)).catch(e => setApplied(e.message));
   return (
     <>
@@ -65,8 +71,10 @@ function IncidentView({ ix, analysis, id, time, onSelect, source }) {
         {inc.tickets.map((k, n) => <TicketRow key={k} t={ix.tickets.get(k)} time={time} onSelect={onSelect} tag={n === 0 ? 'primary' : 'duplicate'} />)}
       </section>
       <div className="actions">
-        <button className="btn" onClick={apply} disabled={source !== 'jsm'} title={source !== 'jsm' ? 'Connect JSM to write back' : ''}>Link duplicates and assign in Jira</button>
-        {source !== 'jsm' && <span className="muted">Writes back once your JSM site is connected.</span>}
+        {source === 'jsm'
+          ? <button className="btn" onClick={apply}>Link duplicates and assign in Jira</button>
+          : <button className="btn" onClick={preview}>Preview the Jira changes</button>}
+        {source !== 'jsm' && !applied && <span className="muted">These are demo tickets, so nothing is written. Inside Jira, this button links the real tickets and assigns them.</span>}
         {applied && <span className="muted">{applied}</span>}
       </div>
     </>
