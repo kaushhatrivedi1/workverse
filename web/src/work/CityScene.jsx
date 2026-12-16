@@ -7,6 +7,8 @@ import { useFrame } from '@react-three/fiber';
 import { CameraControls, ContactShadows, Environment, Html, Lightformer, Line } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette, N8AO } from '@react-three/postprocessing';
 import * as THREE from 'three';
+import { Scenery, SpecSky } from './specThemes.jsx';
+import { Places } from './realCity.jsx';
 
 export const OUTCOME = { 'on-time': ['#4be3ac', 'Shipped on time'], late: ['#ffb547', 'Shipped late'], abandoned: ['#ff5b4a', 'Abandoned'], 'in-progress': ['#8fd3ff', 'In progress'] };
 const day = 864e5;
@@ -39,15 +41,17 @@ export function cityLayout(c) {
 }
 
 // ---------- materials ----------
-export function facadeMaterial(tint) {
-  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color('#b8b1a6').lerp(new THREE.Color(tint), 0.1), roughness: 0.8, metalness: 0.05 });
-  m.userData.u = { uLit: { value: 0 }, uTop: { value: 10 }, uSel: { value: 0 }, uSeed: { value: Math.random() * 10 }, uDim: { value: 0 } };
+// type: 0 glass curtain wall, 1 stone with punched windows (Sydney sandstone, Tempe stucco), 2 sunshade fins
+export function facadeMaterial(tint, type = 1, stone = '#b8b1a6') {
+  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(stone).lerp(new THREE.Color(tint), 0.06), roughness: 0.8, metalness: 0.05 });
+  m.userData.u = { uLit: { value: 0 }, uTop: { value: 10 }, uSel: { value: 0 }, uSeed: { value: Math.random() * 10 }, uDim: { value: 0 }, uType: { value: type } };
+  m.customProgramCacheKey = () => `facade${type}`;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, m.userData.u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vNn;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz; vNn = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; varying vec3 vNn; uniform float uLit; uniform float uTop; uniform float uSel; uniform float uSeed; uniform float uDim;
+      varying vec3 vW; varying vec3 vNn; uniform float uLit; uniform float uTop; uniform float uSel; uniform float uSeed; uniform float uDim; uniform float uType;
       float hh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uSeed) * 43758.5453); }
       float gWin = 0.0; float gLit = 0.0; float gLobby = 0.0;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -61,6 +65,21 @@ export function facadeMaterial(tint) {
         gWin = max(gLobby, step(1.25, vW.y) * step(0.1, f.x) * step(f.x, 0.9) * step(0.22, f.y) * step(f.y, 0.86) * step(vW.y, uTop - 0.5));
         float floorsLit = uLit * uTop / 1.15;
         gLit = step(fl + hh(vec2(floor(u), fl)) * 1.6, floorsLit) * step(0.38, hh(vec2(floor(u) * 1.7, fl + 3.0)));
+        if (uType < 0.5) {
+          // curtain wall: full-height glass between mullions, dark spandrels
+          float mull = 1.0 - step(0.04, f.x) * step(f.x, 0.96);
+          float spand = 1.0 - step(0.16, f.y);
+          gWin = max(gLobby, step(1.25, vW.y) * (1.0 - mull) * (1.0 - spand) * step(vW.y, uTop - 0.5));
+          diffuseColor.rgb = mix(vec3(0.55, 0.58, 0.6), vec3(0.12, 0.17, 0.22), 1.0 - max(mull, spand * 0.7));
+        } else if (uType > 1.5) {
+          // desert office: ribbon windows under deep sunshade fins
+          float fin = 1.0 - step(0.2, f.y);
+          gWin = max(gLobby, step(1.25, vW.y) * (1.0 - fin) * step(0.28, f.y) * step(0.03, f.x) * step(vW.y, uTop - 0.5));
+          diffuseColor.rgb *= 1.08;
+        } else {
+          // stone coursing between punched windows
+          diffuseColor.rgb *= 0.93 + 0.07 * step(0.07, fract(vW.y / 0.38));
+        }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.06, 0.09), gWin);
       }
       diffuseColor.rgb *= 1.0 - uDim * 0.7;`)
@@ -225,7 +244,9 @@ function tiersFor(l) {
 
 function Building({ lot, t, selected, hovered, dimmed, onClick, onHover }) {
   const { e, x, z, h } = lot;
-  const facade = useMemo(() => facadeMaterial(OUTCOME[e.outcome][0]), [e.outcome]);
+  // a mix of real office kinds: glass towers, sandstone or stucco blocks, and desert offices with sunshades
+  const kind = Math.floor(hash(`${e.id}kind`) * 3);
+  const facade = useMemo(() => facadeMaterial(OUTCOME[e.outcome][0], kind, x < 0 ? '#c99a74' : '#c9ad84'), [e.outcome, kind, x]);
   const tiers = useMemo(() => tiersFor(lot), [lot]);
   const g = useRef(), crane = useRef(), beam = useRef(), roofMat = useRef();
   const s = Date.parse(e.start), end = e.end ? Date.parse(e.end) : Date.parse(e.due);
@@ -272,8 +293,9 @@ function Building({ lot, t, selected, hovered, dimmed, onClick, onHover }) {
         {/* roof: parapet in the outcome colour, plant on top */}
         <group position-y={h}>
           <mesh position-y={0.14} castShadow><boxGeometry args={[top[0] + 0.2, 0.2, top[2] + 0.2]} /><meshStandardMaterial ref={roofMat} color={selected ? '#4c9bff' : '#2a3139'} roughness={0.7} /></mesh>
-          <mesh position-y={0.09}><boxGeometry args={[top[0] + 0.34, 0.1, top[2] + 0.34]} /><meshStandardMaterial color={selected ? '#4c9bff' : roofCol} emissive={selected ? '#4c9bff' : roofCol} emissiveIntensity={2.2} toneMapped={false} /></mesh>
-          {units.map(([ux, uz, us], k) => <mesh key={k} position={[ux, 0.24 + us / 2, uz]} material={mats.plant} castShadow><boxGeometry args={[us * 1.2, us, us]} /></mesh>)}
+          <mesh position-y={0.22}><boxGeometry args={[top[0] + 0.34, 0.42, top[2] + 0.34]} /><meshStandardMaterial color={selected ? '#4c9bff' : roofCol} emissive={selected ? '#4c9bff' : roofCol} emissiveIntensity={2.2} toneMapped={false} /></mesh>
+          <mesh position-y={0.46} receiveShadow><boxGeometry args={[top[0] - 0.1, 0.08, top[2] - 0.1]} /><meshStandardMaterial color="#3a4047" roughness={0.9} /></mesh>
+          {units.map(([ux, uz, us], k) => <mesh key={k} position={[ux, 0.5 + us / 2, uz]} material={mats.plant} castShadow><boxGeometry args={[us * 1.2, us, us]} /></mesh>)}
           {h > 14 && <mesh position={[-top[0] * 0.25, 1.2, top[2] * 0.22]} material={mats.plant} castShadow><cylinderGeometry args={[0.7, 0.7, 1.8, 14]} /></mesh>}
         </group>
       </group>
@@ -334,7 +356,28 @@ export function Sky() {
   return <mesh material={mat} scale={900} raycast={() => null}><sphereGeometry args={[1, 32, 16]} /></mesh>;
 }
 
-export default function CityScene({ c, lots, districts, parks, t, sel, hover, onlyTeam, onSelect, onHover }) {
+export default function CityScene({ c, lots, districts, parks, t, sel, hover, onlyTeam, onSelect, onHover, theme }) {
+  // a real place (Tempe, Sydney or both) when a look is chosen; the original night city otherwise
+  if (theme && theme.landmarks === 'place') {
+    return (
+      <>
+        <SpecSky theme={theme} />
+        <fog attach="fog" args={theme.fog} />
+        <hemisphereLight args={theme.hemi} />
+        <directionalLight position={theme.sun.map(v => v * 220).map((v, i) => (i === 1 ? Math.max(70, v) : v))} intensity={theme.key[1]} color={theme.key[0]} castShadow shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-140} shadow-camera-right={140} shadow-camera-top={140} shadow-camera-bottom={-140} shadow-camera-far={700} shadow-bias={-0.0004} shadow-normalBias={0.04} />
+        <directionalLight position={[90, 60, -80]} intensity={theme.fill[1]} color={theme.fill[0]} />
+        <Environment resolution={256} frames={1}>
+          <Lightformer form="rect" intensity={1.2} color={theme.sunColor} position={theme.sun.map(v => v * 100)} scale={[200, 30, 1]} target={[0, 0, 0]} />
+          <Lightformer form="rect" intensity={0.7} color={theme.sky[0]} position={[0, 90, 0]} rotation-x={Math.PI / 2} scale={[220, 220, 1]} />
+        </Environment>
+        <mesh rotation-x={-Math.PI / 2} position-y={-0.05} receiveShadow raycast={() => null}><planeGeometry args={[1400, 1400]} /><meshStandardMaterial color={theme.ground.color} roughness={1} /></mesh>
+        <Scenery theme={theme} />
+        <Places theme={theme} />
+        <CityBody c={c} lots={lots} districts={districts} parks={parks} t={t} sel={sel} hover={hover} onlyTeam={onlyTeam} onSelect={onSelect} onHover={onHover} bloom={theme.bloom} />
+      </>
+    );
+  }
   return (
     <>
       <Sky />
@@ -347,6 +390,14 @@ export default function CityScene({ c, lots, districts, parks, t, sel, hover, on
         <Lightformer form="rect" intensity={1.4} color="#ffb98a" position={[-80, 12, 60]} rotation-y={Math.PI / 3} scale={[160, 18, 1]} />
         <Lightformer form="rect" intensity={0.7} color="#8fb8ff" position={[0, 80, -80]} scale={[200, 60, 1]} />
       </Environment>
+      <CityBody c={c} lots={lots} districts={districts} parks={parks} t={t} sel={sel} hover={hover} onlyTeam={onlyTeam} onSelect={onSelect} onHover={onHover} bloom={0.85} />
+    </>
+  );
+}
+
+function CityBody({ c, lots, districts, parks, t, sel, hover, onlyTeam, onSelect, onHover, bloom }) {
+  return (
+    <>
       <Streets districts={districts} parks={parks} />
       <Plaza />
       {districts.map(d => <DistrictName key={d.team.id} d={d} />)}
@@ -360,7 +411,7 @@ export default function CityScene({ c, lots, districts, parks, t, sel, hover, on
       <Rig lots={lots} sel={sel} />
       <EffectComposer multisampling={4} enableNormalPass={false}>
         <N8AO halfRes aoRadius={4} distanceFalloff={1} intensity={2.2} color="#000000" />
-        <Bloom intensity={0.55} luminanceThreshold={0.85} luminanceSmoothing={0.15} mipmapBlur />
+        <Bloom intensity={0.55} luminanceThreshold={bloom} luminanceSmoothing={0.15} mipmapBlur />
         <Vignette offset={0.3} darkness={0.7} />
       </EffectComposer>
     </>

@@ -10,28 +10,28 @@ import * as THREE from 'three';
 
 export const THEMES = {
   fusion: {
-    label: 'Tempe × Sydney', note: 'Desert sunset meets the harbour',
+    label: 'Tempe × Sydney', note: 'Desert sunset meets the harbour', night: 0.85,
     sky: ['#1b2a58', '#ff8f5e', '#3b2330'], sun: [-0.75, 0.1, -0.65], sunColor: '#ffb070',
-    fog: ['#6d4b5a', 230, 760], hemi: ['#ffd8b8', '#3a2a2a', 0.6], key: ['#ffb27a', 1.9], fill: ['#7aa8ff', 0.45],
+    fog: ['#6d4b5a', 300, 1100], hemi: ['#ffd8b8', '#3a2a2a', 0.6], key: ['#ffb27a', 1.9], fill: ['#7aa8ff', 0.45],
     ground: { color: '#271d24', mirror: 0.3 }, grid: ['#3f2f39', '#5c414b'], water: '#1f5f7c', bloom: 0.86,
     biomes: { west: 'desert', backW: 'desert', front: 'desert', backE: 'harbour', east: 'harbour' }, landmarks: 'place',
   },
   us: {
-    label: 'Tempe, US', note: 'Golden hour in the Arizona desert',
+    label: 'Tempe, US', note: 'Golden hour in the Arizona desert', city: 'us', night: 0.4,
     sky: ['#3b6fb8', '#ffd194', '#a36f48'], sun: [-0.6, 0.22, -0.7], sunColor: '#ffe0a8',
-    fog: ['#d6a57c', 260, 820], hemi: ['#e6f1ff', '#8a5a3a', 0.75], key: ['#ffe2b6', 2.3], fill: ['#9ec3ff', 0.35],
+    fog: ['#d6a57c', 320, 1150], hemi: ['#e6f1ff', '#8a5a3a', 0.75], key: ['#ffe2b6', 2.3], fill: ['#9ec3ff', 0.35],
     ground: { color: '#b4805a', mirror: 0 }, grid: ['#a2704c', '#8f5f3e'], water: '#2a7090', bloom: 0.95,
     biomes: { west: 'desert', backW: 'desert', front: 'desert', backE: 'desert', east: 'desert' }, landmarks: 'place',
   },
   au: {
-    label: 'Sydney, AU', note: 'Twilight on the harbour',
+    label: 'Sydney, AU', note: 'Twilight on the harbour', city: 'au', night: 0.9,
     sky: ['#0e2252', '#f1917d', '#132c48'], sun: [0.7, 0.07, -0.65], sunColor: '#ffa182',
-    fog: ['#3e4e6c', 230, 780], hemi: ['#c9d9ff', '#1a2a3a', 0.55], key: ['#ffb38c', 1.5], fill: ['#7fb0ff', 0.5],
+    fog: ['#3e4e6c', 300, 1100], hemi: ['#c9d9ff', '#1a2a3a', 0.55], key: ['#ffb38c', 1.5], fill: ['#7fb0ff', 0.5],
     ground: { color: '#1a2834', mirror: 0.45 }, grid: ['#253747', '#2f4a62'], water: '#1d4f6e', bloom: 0.8,
     biomes: { west: 'park', backW: 'harbour', front: 'park', backE: 'harbour', east: 'harbour' }, landmarks: 'place',
   },
   night: {
-    label: 'Night', note: 'The original dark city',
+    label: 'Night', note: 'The original dark city', night: 1,
     sky: ['#05080e', '#162235', '#05070b'], sun: [-0.5, 0.3, 0.6], sunColor: '#9ab8ff',
     fog: ['#0a1018', 190, 560], hemi: ['#a9c3e6', '#0d1218', 0.32], key: ['#c9dcff', 1.1], fill: ['#ff9a7a', 0.5],
     ground: { color: '#0b1119', mirror: 0.45 }, grid: ['#1a2634', '#22364d'], water: '#10283a', bloom: 0.72,
