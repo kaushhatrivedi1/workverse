@@ -3,15 +3,20 @@ import api, { fetch } from '@forge/api';
 import { confluenceClient } from '../drift/clients/confluence.js';
 import { jiraClient } from '../drift/clients/jira.js';
 import { kvsBackend } from '../drift/kvs-backend.js';
-import { resolveConfig } from '../drift/config.js';
+import { PROVIDERS, resolveConfig } from '../drift/config.js';
+import { createKeyStore } from '../drift/llm/keys.js';
 import { pickModel } from '../drift/llm/pick.js';
 import { recordedModel } from '../drift/llm/recorded.js';
 import recordings from '../drift/llm/recordings.js';
+import { secretBackend } from '../drift/secret-backend.js';
 import { createStore } from '../drift/store.js';
 
 export const store = createStore(kvsBackend);
-// Drift's settings: defaults, then Forge variables, then what an admin saved. Read from storage every time: one running
-// copy of the app can serve several customers' sites, so nothing about a site may stay in memory between calls.
+// AI keys admins linked on the settings page (encrypted). These and the settings are read from storage every time: one
+// running copy of the app can serve several customers' sites, so nothing about a site may stay in memory between calls.
+export const keys = createKeyStore(secretBackend);
+const linkedKey = async provider => (PROVIDERS[provider]?.keyVar ? keys.get(provider) : null);
+// Drift's settings: defaults, then Forge variables, then what an admin saved.
 export const config = async () => resolveConfig({ env: process.env, saved: (await store.getConfig()) ?? {} });
 export async function saveConfig(saved) { await store.setConfig(saved); return config(); }
 
@@ -25,9 +30,11 @@ const chat = async request => { forgeChat ??= (await import('@forge/llm')).chat;
  */
 export async function modelStatus() {
   const c = await config();
-  return pickModel({ config: c, env: process.env, saved: recordedModel(recordings), fetch, chat: c.ai.provider === 'forge' ? chat : undefined });
+  const key = await linkedKey(c.ai.provider);
+  return pickModel({ config: c, env: process.env, keys: key ? { [c.ai.provider]: key } : {}, saved: recordedModel(recordings), fetch, chat: c.ai.provider === 'forge' ? chat : undefined });
 }
 export const model = async request => (await modelStatus()).model(request);
+export { chat as forgeChat };
 
 // For the screens: calls run as the person using the app, so Jira and Confluence apply that person's own permissions.
 export const jira = () => jiraClient((path, init) => api.asUser().requestJira(path, init));

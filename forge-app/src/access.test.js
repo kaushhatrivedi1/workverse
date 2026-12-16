@@ -284,3 +284,28 @@ test('linking a page Drift has never read starts its check', async () => {
   assert.equal((await main(admin, 'driftCity', { projectKey: 'PLAT' })).pending.state, 'running');
   await readAll();
 });
+
+test('a linked AI key is never sent back to a page, and is forgotten the moment it is removed', async () => {
+  const { keys, modelStatus } = await import('./inbox/shared.js');
+  await store.setConfig({ ai: { provider: 'openrouter' } });
+  await keys.save('openrouter', 'sk-or-v1-thisisnotarealkey0000');
+  const page = await call(app.settingsResolver, admin, 'settings', {}, {});
+  assert.equal(page.providers.find(p => p.id === 'openrouter').key.last4, '0000');
+  for (const name of ['settings', 'saveSettings', 'freeModels']) assert.ok(!JSON.stringify(await call(app.settingsResolver, admin, name, { ai: { provider: 'openrouter' } }, {})).includes('thisisnotarealkey'), name);
+  assert.ok((await modelStatus()).live);
+  await keys.remove('openrouter'); // as if the same copy of the app now answers a site without a key
+  assert.ok(!(await modelStatus()).live);
+});
+
+test('saving an AI key switches Drift to that provider, and leaves the other settings alone', async () => {
+  const settings = (name, payload) => call(app.settingsResolver, admin, name, payload, {});
+  await settings('saveSettings', { ai: { provider: 'groq', model: 'openai/gpt-oss-120b' }, cost: { hourlyRate: 150 } });
+  const page = await settings('saveKey', { provider: 'openrouter', model: 'some/model:free', key: 'sk-or-v1-thisisnotarealkey0000' });
+  assert.match(page.message, /Key saved.*Drift now uses OpenRouter\.$/);
+  assert.deepEqual([page.config.ai.provider, page.config.ai.model, page.config.cost.hourlyRate, page.live], ['openrouter', 'some/model:free', 150, true]);
+  const refused = await settings('saveKey', { provider: 'gemini', key: 'no' });
+  assert.ok(refused.error, 'a key that is not saved changes nothing');
+  assert.equal((await settings('settings')).config.ai.provider, 'openrouter');
+  await settings('removeKey', { provider: 'openrouter' });
+  await settings('resetSettings');
+});
