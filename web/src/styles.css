@@ -609,3 +609,39 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .fix-first span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
 .fix-first em { font-style: normal; color: var(--dim); }
 .city-legend:not(.spec-legend) { left: calc(50% + 180px); max-width: calc(100vw - 420px); white-space: nowrap; }
+
+/* preview of the Jira changes, drawn like a Jira issue */
+.jp-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(5,8,14,.6); backdrop-filter: blur(3px); display: grid; place-items: center; animation: fade .2s ease; }
+.jp { width: min(760px, calc(100vw - 40px)); max-height: calc(100vh - 60px); overflow: auto; background: #ffffff; color: #172b4d; border-radius: 12px; box-shadow: 0 30px 80px rgba(0,0,0,.5); font-size: 14px; }
+.jp header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: #f7f8f9; border-bottom: 1px solid #dfe1e6; border-radius: 12px 12px 0 0; }
+.jp header .close { position: static; color: #44546f; background: none; border: 0; font-size: 22px; cursor: pointer; }
+.jp-badge { font-size: 12px; font-weight: 600; color: #a54800; background: #fff4e5; border: 1px solid #f5cd47; padding: 3px 8px; border-radius: 4px; }
+.jp-issue { padding: 18px 22px 8px; }
+.jp-crumb { margin: 0; color: #44546f; font-size: 13px; }
+.jp h3 { margin: 6px 0 16px; font-size: 22px; font-weight: 600; color: #172b4d; }
+.jp-grid { display: grid; grid-template-columns: 1fr 220px; gap: 24px; }
+.jp h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 700; color: #44546f; text-transform: none; display: flex; align-items: center; gap: 8px; }
+.jp h4 em { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 3px; }
+.jp h4 em.new { background: #e9f2ff; color: #0055cc; }
+.jp h4 em.ok { background: #dcfff1; color: #216e4e; }
+.jp-sub { margin: 0 0 4px; color: #626f86; font-size: 12px; }
+.jp-links { list-style: none; margin: 0; padding: 0; border: 1px solid #dfe1e6; border-radius: 6px; }
+.jp-links li { display: flex; gap: 10px; padding: 7px 10px; border-top: 1px solid #f1f2f4; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .3s; }
+.jp-links li:first-child { border-top: 0; }
+.jp-links li.ok { background: #f3fff9; }
+.jp-links .mono { color: #0c66e4; font-weight: 600; }
+.jp-links .more { color: #626f86; }
+.jp-comment { display: flex; gap: 10px; padding: 10px; border: 1px dashed #85b8ff; border-radius: 6px; background: #f5f9ff; transition: all .3s; }
+.jp-comment.ok { border-style: solid; border-color: #4bce97; background: #f3fff9; }
+.jp-comment i, .jp-person i { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 12px; color: #fff; background: #6e5dc6; }
+.jp-comment span { margin-left: 8px; color: #626f86; font-size: 12px; }
+.jp-comment p { margin: 4px 0 0; line-height: 1.45; }
+.jp-person { display: flex; align-items: center; gap: 8px; }
+.jp-person i { background: #1f845a; }
+.jp-status { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 3px; background: #e9f2ff; color: #0055cc; }
+.jp footer { display: flex; align-items: center; gap: 10px; padding: 12px 22px 16px; border-top: 1px solid #dfe1e6; margin-top: 10px; }
+.jp footer .muted { margin-right: auto; color: #626f86; font-size: 13px; }
+.jp footer .btn { background: #0c66e4; color: #fff; border: 0; }
+.jp footer .btn.ghost { background: #f1f2f4; color: #172b4d; }
+.jp-run { color: #0055cc; font-weight: 600; margin-right: auto; }
+.jp-ok { color: #216e4e; font-weight: 600; margin-right: auto; }
