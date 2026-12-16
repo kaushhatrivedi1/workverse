@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, DynamicTable, EmptyState, Heading, Inline, Label, Link, LoadingButton, Lozenge, ModalTransition, SectionMessage, Select, Spinner, Stack, Text, User } from '@forge/react';
+import ForgeReconciler, { Box, Button, DynamicTable, EmptyState, Heading, Inline, LineChart, ProgressBar, xcss, Label, Link, LoadingButton, Lozenge, ModalTransition, SectionMessage, Select, Spinner, Stack, Text, User } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
 import { call, errorText } from './call.js';
 import { Review } from './review.jsx';
 import { CONFIDENCE, TYPES } from './types.js';
+import { hoursSaved, savings } from '../../drift/cost.js';
 
 // a page check that has said nothing for this long isn't coming back
 const STUCK = 15 * 60 * 1000;
@@ -29,6 +30,7 @@ function App() {
   const loaded = Boolean(data.demo?.complete);
   return (
     <Stack space="space.400">
+      <Alignment score={data.score} trend={data.trend} />
       <Problems pages={data.pages} />
       {(loaded || data.pages.length > 0) && <Findings data={data} refresh={refresh} />}
       {data.decided.length > 0 && <Decided decided={data.decided} refresh={refresh} />}
@@ -97,6 +99,37 @@ function AskRovo({ projectKey }) {
   return <>{error && <Text>{error}</Text>}<Button onClick={ask}>Ask Rovo</Button></>;
 }
 
+const panel = xcss({ backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.300' });
+
+// One number for the sprint: how many linked tickets still agree with their spec, meeting notes and API file
+function Alignment({ score, trend }) {
+  if (!score || score.score === null) return null;
+  const tone = score.score >= 80 ? 'success' : 'default';
+  const last = trend.length > 1 ? trend.at(-1).score - trend.at(-2).score : 0;
+  return (
+    <Box xcss={panel}>
+      <Stack space="space.200">
+        <Inline spread="space-between" alignBlock="start">
+          <Stack space="space.050">
+            <Text>Sprint alignment</Text>
+            <Heading size="xxlarge">{`${score.score}%`}</Heading>
+            <Text>{`${score.aligned} of ${score.tickets} linked tickets match their spec, meeting notes and API file.`}</Text>
+          </Stack>
+          {last !== 0 && <Lozenge appearance={last > 0 ? 'success' : 'removed'} isBold>{`${last > 0 ? '+' : ''}${last} since ${trend.at(-2).day}`}</Lozenge>}
+        </Inline>
+        <ProgressBar value={score.score / 100} appearance={tone} ariaLabel={`Sprint alignment ${score.score}%`} />
+        {score.drifting.length > 0 && (
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Text>Drifting:</Text>
+            {score.drifting.map(k => <TicketLink key={k} issueKey={k} />)}
+          </Inline>
+        )}
+        {trend.length > 1 && <LineChart data={trend} xAccessor="day" yAccessor="score" title="Alignment by day" height={220} hideMenu />}
+      </Stack>
+    </Box>
+  );
+}
+
 // A check that failed looks just like a check that found nothing, so say it where nobody can miss it
 function Problems({ pages }) {
   const bad = pages.filter(p => !isChecking(p) && (p.error || p.warning));
@@ -128,6 +161,7 @@ function Findings({ data, refresh }) {
         <Heading size="medium">Findings</Heading>
         <AskRovo projectKey={projectKey} />
       </Inline>
+      <Savings open={open} decided={data.decided} />
       {hidden > 0 && <Text>{hidden === 1 ? '1 finding is' : `${hidden} findings are`} hidden because you can't open the page or ticket.</Text>}
       {!open.length && (pages.some(isChecking)
         ? <Text>Checking your pages. Findings will appear here.</Text>
@@ -138,7 +172,7 @@ function Findings({ data, refresh }) {
           <Select inputId="only" options={choices} value={choices.find(c => c.value === type)} onChange={setOnly} />
           <DynamicTable
             rowsPerPage={25}
-            head={{ cells: [{ key: 'key', content: 'Ticket' }, { key: 'type', content: 'Type' }, { key: 'summary', content: 'Finding' }, { key: 'sure', content: 'Confidence' }, { key: 'review', content: '' }] }}
+            head={{ cells: [{ key: 'key', content: 'Ticket' }, { key: 'type', content: 'Type' }, { key: 'summary', content: 'Finding' }, { key: 'sure', content: 'Confidence' }, { key: 'saves', content: 'Saves' }, { key: 'review', content: '' }] }}
             rows={rows.map(f => ({
               key: f.id,
               cells: [
@@ -146,6 +180,7 @@ function Findings({ data, refresh }) {
                 { key: 'type', content: <Lozenge appearance={TYPES[f.type][1]}>{TYPES[f.type][0]}</Lozenge> },
                 { key: 'summary', content: f.summary },
                 { key: 'sure', content: CONFIDENCE[f.confidence].split(' ')[0] },
+                { key: 'saves', content: `${hoursSaved(f)} h` },
                 { key: 'review', content: <Button spacing="compact" onClick={() => setReviewing(f)}>Review</Button> },
               ],
             }))}
@@ -156,6 +191,23 @@ function Findings({ data, refresh }) {
         {reviewing && <Review key={reviewing.id} row={reviewing} onClose={() => setReviewing(null)} onDone={() => { setReviewing(null); refresh(); }} />}
       </ModalTransition>
     </Stack>
+  );
+}
+
+// The cost of fixing a requirement late, in hours the team keeps. Shown with its assumptions so a PM can question it.
+function Savings({ open, decided }) {
+  const ahead = savings(open);
+  const kept = savings(decided.filter(f => f.result === 'approved' && !f.stuck));
+  if (!ahead.findings && !kept.findings) return null;
+  const money = n => `$${n.toLocaleString('en-US')}`;
+  return (
+    <SectionMessage appearance="discovery" title={kept.findings ? `${kept.hours} hours of rework avoided so far` : `Settling these now saves about ${ahead.hours} hours`}>
+      <Text>
+        {kept.findings > 0 && `${kept.findings} approved ${kept.findings === 1 ? 'fix' : 'fixes'}: about ${money(kept.dollars)}. `}
+        {ahead.findings > 0 && `${ahead.findings} open: about ${ahead.hours} hours, ${money(ahead.dollars)}, if settled before the sprint instead of at acceptance testing.`}
+      </Text>
+      <Text>Estimate: a requirement fixed at acceptance costs at least {ahead.lateFactor} times as much as one fixed now. Hours at {money(ahead.rate)} each; unsure findings count for less.</Text>
+    </SectionMessage>
   );
 }
 

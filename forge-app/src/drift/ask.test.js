@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { explainTicket, listGaps } from './ask.js';
+import { explainTicket, listGaps, recentGaps } from './ask.js';
 import { memoryBackend } from './memory-backend.js';
 import { makeFinding } from './model.js';
 import { createStore } from './store.js';
@@ -107,4 +107,26 @@ test('a long list keeps the most urgent gaps and says how many are missing', asy
   assert.equal(r.totalGaps, 49);
   assert.equal(r.notListed, 9);
   assert.ok(r.tickets.find(t => t.key === 'AC-1').gaps.some(g => g.kind === 'changed in a meeting'));
+});
+
+test('what is new lists only recent gaps, meeting changes first, with their ids and client questions', async () => {
+  const { app } = await site();
+  const later = new Date(Date.now() + 30 * 864e5); // a month on, the gaps above are old
+  const fresh = (type, over) => makeFinding({ type, issueKey: 'AC-4', subject: type, summary: `${type} today`, scope: `meeting:3`, confidence: 'high', evidence: [{ quote: 'We agreed CSV.', sourceUrl: 'https://x/1', from: 'meeting' }], ...over }, later).finding;
+  await app.store.upsertFinding(fresh('unknown', { proposedQuestion: 'CSV or Excel?' }));
+  await app.store.upsertFinding(fresh('meeting_change', {}));
+  const r = await recentGaps({ projectKey: 'AC', hours: 24, ...app, now: later.getTime() + 36e5 });
+  assert.equal(r.newGaps, 2);
+  assert.deepEqual(r.tickets, ['AC-4']);
+  assert.equal(r.gaps[0].kind, 'changed in a meeting');
+  assert.ok(r.gaps.every(g => g.gapId && g.ticket === 'AC-4'));
+  assert.deepEqual(r.clientQuestions, ['CSV or Excel?']);
+  assert.ok(r.reworkAvoided.hours > 0);
+});
+
+test('nothing new says how many older gaps are still open', async () => {
+  const { app } = await site();
+  const r = await recentGaps({ projectKey: 'AC', hours: 1, ...app, now: Date.now() + 48 * 36e5 });
+  assert.equal(r.newGaps, 0);
+  assert.match(r.note, /older gaps are still open/);
 });

@@ -78,6 +78,10 @@ export function createStore(backend) {
     findingsForScope: async scope => (await values('drift:finding:')).filter(f => f.scope === scope),
     findingsForProject: projectKey => values(`drift:finding:${projectKey}-`),
 
+    // one alignment score a day per project, for the trend line
+    saveScore: (projectKey, score) => backend.set(`drift:score:${projectKey}:${score.day}`, score),
+    scores: async projectKey => (await values(`drift:score:${projectKey}:`)).sort((a, b) => a.day.localeCompare(b.day)),
+
     // what "Load demo data" has created so far
     getDemo: projectKey => backend.get(demoKey(projectKey)),
     saveDemo: demo => backend.set(demoKey(demo.projectKey), demo),
