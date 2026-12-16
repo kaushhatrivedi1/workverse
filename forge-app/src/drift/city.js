@@ -24,6 +24,7 @@ export function cityData({ links, findings, tickets }) {
     const gaps = open.filter(f => f.issueKey === key).map(f => ({
       id: f.id, type: f.type, summary: f.summary, confidence: f.confidence, hours: hoursSaved(f), answered: Boolean(f.answer),
       quote: f.evidence.find(e => e.from !== 'ticket')?.quote ?? f.evidence[0]?.quote, source: f.evidence.find(e => e.from !== 'ticket')?.sourceUrl,
+      evidence: f.evidence.map(e => ({ from: e.from, quote: e.quote, url: e.sourceUrl })),
     })).sort((a, b) => SEVERITY[b.type] - SEVERITY[a.type]);
     const worst = gaps.filter(g => g.confidence !== 'low').reduce((m, g) => Math.max(m, SEVERITY[g.type]), 0);
     const t = tickets.get(key) ?? {};

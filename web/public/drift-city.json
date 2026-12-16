@@ -21,7 +21,14 @@
         "hours": 7,
         "answered": false,
         "quote": "Customers can export an invoice as a PDF.",
-        "source": "https://demo.invalid/wiki/1#Invoice-export"
+        "source": "https://demo.invalid/wiki/1#Invoice-export",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Customers can export an invoice as a PDF.",
+          "url": "https://demo.invalid/wiki/1#Invoice-export"
+         }
+        ]
        },
        {
         "id": "6f95207e761b88c4",
@@ -31,7 +38,14 @@
         "hours": 7,
         "answered": false,
         "quote": "GST appears on its own line, separate from the total.",
-        "source": "https://demo.invalid/wiki/1#Invoice-export"
+        "source": "https://demo.invalid/wiki/1#Invoice-export",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "GST appears on its own line, separate from the total.",
+          "url": "https://demo.invalid/wiki/1#Invoice-export"
+         }
+        ]
        }
       ],
       "hours": 14
@@ -65,7 +79,19 @@
         "hours": 7,
         "answered": false,
         "quote": "GET /customers/{id}/invoices requires the header X-Tenant-Id",
-        "source": "https://demo.invalid/wiki/1"
+        "source": "https://demo.invalid/wiki/1",
+        "evidence": [
+         {
+          "from": "contract",
+          "quote": "GET /customers/{id}/invoices requires the header X-Tenant-Id",
+          "url": "https://demo.invalid/wiki/1"
+         },
+         {
+          "from": "ticket",
+          "quote": "Call GET /customers/{id}/invoices and show the result in the invoice list.",
+          "url": "https://demo.invalid/browse/ACME-3"
+         }
+        ]
        },
        {
         "id": "b977b0504ed0785b",
@@ -75,7 +101,19 @@
         "hours": 7,
         "answered": false,
         "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
-        "source": "https://demo.invalid/wiki/1"
+        "source": "https://demo.invalid/wiki/1",
+        "evidence": [
+         {
+          "from": "contract",
+          "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
+          "url": "https://demo.invalid/wiki/1"
+         },
+         {
+          "from": "ticket",
+          "quote": "Read invoiceId, issueDate, dueDate, total and status from each invoice.",
+          "url": "https://demo.invalid/browse/ACME-3"
+         }
+        ]
        },
        {
         "id": "d7392740fe70c5ce",
@@ -85,7 +123,19 @@
         "hours": 7,
         "answered": false,
         "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
-        "source": "https://demo.invalid/wiki/1"
+        "source": "https://demo.invalid/wiki/1",
+        "evidence": [
+         {
+          "from": "contract",
+          "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
+          "url": "https://demo.invalid/wiki/1"
+         },
+         {
+          "from": "ticket",
+          "quote": "Read invoiceId, issueDate, dueDate, total and status from each invoice.",
+          "url": "https://demo.invalid/browse/ACME-3"
+         }
+        ]
        }
       ],
       "hours": 21
@@ -105,7 +155,19 @@
         "hours": 7,
         "answered": false,
         "quote": "The list shows 25 invoices per page.",
-        "source": "https://demo.invalid/wiki/1#Invoice-list"
+        "source": "https://demo.invalid/wiki/1#Invoice-list",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "The list shows 25 invoices per page.",
+          "url": "https://demo.invalid/wiki/1#Invoice-list"
+         },
+         {
+          "from": "ticket",
+          "quote": "Show 50 invoices per page, newest first.",
+          "url": "https://demo.invalid/browse/ACME-5"
+         }
+        ]
        }
       ],
       "hours": 7
@@ -125,7 +187,19 @@
         "hours": 7,
         "answered": false,
         "quote": "Customers see invoices from the last 24 months, newest first.",
-        "source": "https://demo.invalid/wiki/1#Invoice-list"
+        "source": "https://demo.invalid/wiki/1#Invoice-list",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Customers see invoices from the last 24 months, newest first.",
+          "url": "https://demo.invalid/wiki/1#Invoice-list"
+         },
+         {
+          "from": "ticket",
+          "quote": "Overdue invoices appear in red at the top of the list.",
+          "url": "https://demo.invalid/browse/ACME-15"
+         }
+        ]
        },
        {
         "id": "79ad098b68a51853",
@@ -134,7 +208,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "Overdue invoices appear in red at the top of the list."
+        "quote": "Overdue invoices appear in red at the top of the list.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "Overdue invoices appear in red at the top of the list.",
+          "url": "https://demo.invalid/browse/ACME-15"
+         }
+        ]
        }
       ],
       "hours": 10.5
@@ -159,7 +240,14 @@
         "hours": 7,
         "answered": false,
         "quote": "Card payments show the 1.1% surcharge before the customer confirms.",
-        "source": "https://demo.invalid/wiki/1#Online-payment"
+        "source": "https://demo.invalid/wiki/1#Online-payment",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Card payments show the 1.1% surcharge before the customer confirms.",
+          "url": "https://demo.invalid/wiki/1#Online-payment"
+         }
+        ]
        },
        {
         "id": "af5534d70bed7f63",
@@ -169,7 +257,19 @@
         "hours": 7,
         "answered": false,
         "quote": "POST /payments requires the headers X-Tenant-Id, Idempotency-Key",
-        "source": "https://demo.invalid/wiki/1"
+        "source": "https://demo.invalid/wiki/1",
+        "evidence": [
+         {
+          "from": "contract",
+          "quote": "POST /payments requires the headers X-Tenant-Id, Idempotency-Key",
+          "url": "https://demo.invalid/wiki/1"
+         },
+         {
+          "from": "ticket",
+          "quote": "Call POST /payments when the customer confirms a card payment.",
+          "url": "https://demo.invalid/browse/ACME-4"
+         }
+        ]
        },
        {
         "id": "1719d91ec6abfc06",
@@ -179,7 +279,19 @@
         "hours": 7,
         "answered": false,
         "quote": "POST /payments accepts invoiceId, amountCents, method",
-        "source": "https://demo.invalid/wiki/1"
+        "source": "https://demo.invalid/wiki/1",
+        "evidence": [
+         {
+          "from": "contract",
+          "quote": "POST /payments accepts invoiceId, amountCents, method",
+          "url": "https://demo.invalid/wiki/1"
+         },
+         {
+          "from": "ticket",
+          "quote": "Send invoiceId, amount and method in the request.",
+          "url": "https://demo.invalid/browse/ACME-4"
+         }
+        ]
        },
        {
         "id": "92628e908ce17ee2",
@@ -188,7 +300,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "Show a receipt when the payment is accepted."
+        "quote": "Show a receipt when the payment is accepted.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "Show a receipt when the payment is accepted.",
+          "url": "https://demo.invalid/browse/ACME-4"
+         }
+        ]
        }
       ],
       "hours": 24.5
@@ -208,7 +327,19 @@
         "hours": 7,
         "answered": false,
         "quote": "Customers must pay an invoice in full. Part payments are not accepted.",
-        "source": "https://demo.invalid/wiki/1#Online-payment"
+        "source": "https://demo.invalid/wiki/1#Online-payment",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Customers must pay an invoice in full. Part payments are not accepted.",
+          "url": "https://demo.invalid/wiki/1#Online-payment"
+         },
+         {
+          "from": "ticket",
+          "quote": "Customers can pay part of an invoice.",
+          "url": "https://demo.invalid/browse/ACME-13"
+         }
+        ]
        },
        {
         "id": "fa0218a036e61c52",
@@ -218,7 +349,19 @@
         "hours": 7,
         "answered": false,
         "quote": "PayTo moves to the second release. The first release takes cards only.",
-        "source": "https://demo.invalid/wiki/2"
+        "source": "https://demo.invalid/wiki/2",
+        "evidence": [
+         {
+          "from": "meeting",
+          "quote": "PayTo moves to the second release. The first release takes cards only.",
+          "url": "https://demo.invalid/wiki/2"
+         },
+         {
+          "from": "ticket",
+          "quote": "Add PayTo as a payment method for the first release.",
+          "url": "https://demo.invalid/browse/ACME-13"
+         }
+        ]
        }
       ],
       "hours": 14
@@ -243,7 +386,19 @@
         "hours": 7,
         "answered": false,
         "quote": "Send the first reminder 3 days before the due date instead of 7.",
-        "source": "https://demo.invalid/wiki/2"
+        "source": "https://demo.invalid/wiki/2",
+        "evidence": [
+         {
+          "from": "meeting",
+          "quote": "Send the first reminder 3 days before the due date instead of 7.",
+          "url": "https://demo.invalid/wiki/2"
+         },
+         {
+          "from": "ticket",
+          "quote": "Send one email 7 days before the due date.",
+          "url": "https://demo.invalid/browse/ACME-6"
+         }
+        ]
        },
        {
         "id": "b698b5bf4941ed8e",
@@ -252,7 +407,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "Remind customers by email about unpaid invoices."
+        "quote": "Remind customers by email about unpaid invoices.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "Remind customers by email about unpaid invoices.",
+          "url": "https://demo.invalid/browse/ACME-6"
+         }
+        ]
        }
       ],
       "hours": 10.5
@@ -272,7 +434,19 @@
         "hours": 7,
         "answered": false,
         "quote": "An admin can turn reminders off for the whole account.",
-        "source": "https://demo.invalid/wiki/1#Payment-reminders"
+        "source": "https://demo.invalid/wiki/1#Payment-reminders",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "An admin can turn reminders off for the whole account.",
+          "url": "https://demo.invalid/wiki/1#Payment-reminders"
+         },
+         {
+          "from": "ticket",
+          "quote": "Each user can turn reminders off for themselves on their profile page.",
+          "url": "https://demo.invalid/browse/ACME-7"
+         }
+        ]
        }
       ],
       "hours": 7
@@ -296,7 +470,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "Account admins must set up multi-factor authentication at their next sign-in."
+        "quote": "Account admins must set up multi-factor authentication at their next sign-in.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "Account admins must set up multi-factor authentication at their next sign-in.",
+          "url": "https://demo.invalid/browse/ACME-8"
+         }
+        ]
        }
       ],
       "hours": 3.5
@@ -316,7 +497,19 @@
         "hours": 7,
         "answered": false,
         "quote": "The portal signs people out after 30 minutes without activity.",
-        "source": "https://demo.invalid/wiki/1#Sign-in"
+        "source": "https://demo.invalid/wiki/1#Sign-in",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "The portal signs people out after 30 minutes without activity.",
+          "url": "https://demo.invalid/wiki/1#Sign-in"
+         },
+         {
+          "from": "ticket",
+          "quote": "Sign the user out after 60 minutes without activity.",
+          "url": "https://demo.invalid/browse/ACME-9"
+         }
+        ]
        }
       ],
       "hours": 7
@@ -349,7 +542,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "The ABN must be 11 digits."
+        "quote": "The ABN must be 11 digits.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "The ABN must be 11 digits.",
+          "url": "https://demo.invalid/browse/ACME-11"
+         }
+        ]
        }
       ],
       "hours": 3.5
@@ -374,7 +574,14 @@
         "hours": 7,
         "answered": false,
         "quote": "Every export and payment is logged with the user, the time and the IP address.",
-        "source": "https://demo.invalid/wiki/1#Audit-log"
+        "source": "https://demo.invalid/wiki/1#Audit-log",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Every export and payment is logged with the user, the time and the IP address.",
+          "url": "https://demo.invalid/wiki/1#Audit-log"
+         }
+        ]
        },
        {
         "id": "33c3d5ed1dbf6363",
@@ -384,7 +591,14 @@
         "hours": 7,
         "answered": false,
         "quote": "Log entries are kept for 7 years.",
-        "source": "https://demo.invalid/wiki/1#Audit-log"
+        "source": "https://demo.invalid/wiki/1#Audit-log",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Log entries are kept for 7 years.",
+          "url": "https://demo.invalid/wiki/1#Audit-log"
+         }
+        ]
        }
       ],
       "hours": 14
@@ -409,7 +623,14 @@
         "hours": 3.5,
         "answered": false,
         "quote": "Harbourline to confirm what goes in the yearly statement and whether it is a PDF.",
-        "source": "https://demo.invalid/wiki/2"
+        "source": "https://demo.invalid/wiki/2",
+        "evidence": [
+         {
+          "from": "meeting",
+          "quote": "Harbourline to confirm what goes in the yearly statement and whether it is a PDF.",
+          "url": "https://demo.invalid/wiki/2"
+         }
+        ]
        }
       ],
       "hours": 3.5
@@ -470,7 +691,14 @@
         "hours": 7,
         "answered": false,
         "quote": "GST appears on its own line, separate from the total.",
-        "source": "https://demo.invalid/wiki/1#Invoice-export"
+        "source": "https://demo.invalid/wiki/1#Invoice-export",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "GST appears on its own line, separate from the total.",
+          "url": "https://demo.invalid/wiki/1#Invoice-export"
+         }
+        ]
        },
        {
         "id": "1c6b6f5667316f21",
@@ -480,7 +708,14 @@
         "hours": 7,
         "answered": false,
         "quote": "Customers want CSV export as well as PDF, and any portal user can export, not just admins.",
-        "source": "https://demo.invalid/wiki/2"
+        "source": "https://demo.invalid/wiki/2",
+        "evidence": [
+         {
+          "from": "meeting",
+          "quote": "Customers want CSV export as well as PDF, and any portal user can export, not just admins.",
+          "url": "https://demo.invalid/wiki/2"
+         }
+        ]
        },
        {
         "id": "2c8a1136e7ba5b7e",
@@ -489,7 +724,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "Clicking Export downloads the invoice."
+        "quote": "Clicking Export downloads the invoice.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "Clicking Export downloads the invoice.",
+          "url": "https://demo.invalid/browse/ACME-1"
+         }
+        ]
        }
       ],
       "hours": 17.5
@@ -509,7 +751,19 @@
         "hours": 7,
         "answered": false,
         "quote": "Customers want CSV export as well as PDF, and any portal user can export, not just admins.",
-        "source": "https://demo.invalid/wiki/2"
+        "source": "https://demo.invalid/wiki/2",
+        "evidence": [
+         {
+          "from": "meeting",
+          "quote": "Customers want CSV export as well as PDF, and any portal user can export, not just admins.",
+          "url": "https://demo.invalid/wiki/2"
+         },
+         {
+          "from": "ticket",
+          "quote": "Only account admins may export invoices.",
+          "url": "https://demo.invalid/browse/ACME-2"
+         }
+        ]
        }
       ],
       "hours": 7
@@ -534,7 +788,19 @@
         "hours": 7,
         "answered": false,
         "quote": "GET /customers/{id}/invoices requires the header X-Tenant-Id",
-        "source": "https://demo.invalid/wiki/1"
+        "source": "https://demo.invalid/wiki/1",
+        "evidence": [
+         {
+          "from": "contract",
+          "quote": "GET /customers/{id}/invoices requires the header X-Tenant-Id",
+          "url": "https://demo.invalid/wiki/1"
+         },
+         {
+          "from": "ticket",
+          "quote": "Call GET /customers/{id}/invoices and show the result in the invoice list.",
+          "url": "https://demo.invalid/browse/ACME-3"
+         }
+        ]
        },
        {
         "id": "b977b0504ed0785b",
@@ -544,7 +810,19 @@
         "hours": 7,
         "answered": false,
         "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
-        "source": "https://demo.invalid/wiki/1"
+        "source": "https://demo.invalid/wiki/1",
+        "evidence": [
+         {
+          "from": "contract",
+          "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
+          "url": "https://demo.invalid/wiki/1"
+         },
+         {
+          "from": "ticket",
+          "quote": "Read invoiceId, issueDate, dueDate, total and status from each invoice.",
+          "url": "https://demo.invalid/browse/ACME-3"
+         }
+        ]
        },
        {
         "id": "d7392740fe70c5ce",
@@ -554,7 +832,19 @@
         "hours": 7,
         "answered": false,
         "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
-        "source": "https://demo.invalid/wiki/1"
+        "source": "https://demo.invalid/wiki/1",
+        "evidence": [
+         {
+          "from": "contract",
+          "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
+          "url": "https://demo.invalid/wiki/1"
+         },
+         {
+          "from": "ticket",
+          "quote": "Read invoiceId, issueDate, dueDate, total and status from each invoice.",
+          "url": "https://demo.invalid/browse/ACME-3"
+         }
+        ]
        }
       ],
       "hours": 21
@@ -574,7 +864,19 @@
         "hours": 7,
         "answered": false,
         "quote": "The list shows 25 invoices per page.",
-        "source": "https://demo.invalid/wiki/1#Invoice-list"
+        "source": "https://demo.invalid/wiki/1#Invoice-list",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "The list shows 25 invoices per page.",
+          "url": "https://demo.invalid/wiki/1#Invoice-list"
+         },
+         {
+          "from": "ticket",
+          "quote": "Show 50 invoices per page, newest first.",
+          "url": "https://demo.invalid/browse/ACME-5"
+         }
+        ]
        }
       ],
       "hours": 7
@@ -594,7 +896,19 @@
         "hours": 7,
         "answered": false,
         "quote": "Customers see invoices from the last 24 months, newest first.",
-        "source": "https://demo.invalid/wiki/1#Invoice-list"
+        "source": "https://demo.invalid/wiki/1#Invoice-list",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Customers see invoices from the last 24 months, newest first.",
+          "url": "https://demo.invalid/wiki/1#Invoice-list"
+         },
+         {
+          "from": "ticket",
+          "quote": "Overdue invoices appear in red at the top of the list.",
+          "url": "https://demo.invalid/browse/ACME-15"
+         }
+        ]
        },
        {
         "id": "79ad098b68a51853",
@@ -603,7 +917,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "Overdue invoices appear in red at the top of the list."
+        "quote": "Overdue invoices appear in red at the top of the list.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "Overdue invoices appear in red at the top of the list.",
+          "url": "https://demo.invalid/browse/ACME-15"
+         }
+        ]
        }
       ],
       "hours": 10.5
@@ -628,7 +949,14 @@
         "hours": 7,
         "answered": false,
         "quote": "Card payments show the 1.1% surcharge before the customer confirms.",
-        "source": "https://demo.invalid/wiki/1#Online-payment"
+        "source": "https://demo.invalid/wiki/1#Online-payment",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Card payments show the 1.1% surcharge before the customer confirms.",
+          "url": "https://demo.invalid/wiki/1#Online-payment"
+         }
+        ]
        },
        {
         "id": "af5534d70bed7f63",
@@ -638,7 +966,19 @@
         "hours": 7,
         "answered": false,
         "quote": "POST /payments requires the headers X-Tenant-Id, Idempotency-Key",
-        "source": "https://demo.invalid/wiki/1"
+        "source": "https://demo.invalid/wiki/1",
+        "evidence": [
+         {
+          "from": "contract",
+          "quote": "POST /payments requires the headers X-Tenant-Id, Idempotency-Key",
+          "url": "https://demo.invalid/wiki/1"
+         },
+         {
+          "from": "ticket",
+          "quote": "Call POST /payments when the customer confirms a card payment.",
+          "url": "https://demo.invalid/browse/ACME-4"
+         }
+        ]
        },
        {
         "id": "1719d91ec6abfc06",
@@ -648,7 +988,19 @@
         "hours": 7,
         "answered": false,
         "quote": "POST /payments accepts invoiceId, amountCents, method",
-        "source": "https://demo.invalid/wiki/1"
+        "source": "https://demo.invalid/wiki/1",
+        "evidence": [
+         {
+          "from": "contract",
+          "quote": "POST /payments accepts invoiceId, amountCents, method",
+          "url": "https://demo.invalid/wiki/1"
+         },
+         {
+          "from": "ticket",
+          "quote": "Send invoiceId, amount and method in the request.",
+          "url": "https://demo.invalid/browse/ACME-4"
+         }
+        ]
        },
        {
         "id": "92628e908ce17ee2",
@@ -657,7 +1009,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "Show a receipt when the payment is accepted."
+        "quote": "Show a receipt when the payment is accepted.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "Show a receipt when the payment is accepted.",
+          "url": "https://demo.invalid/browse/ACME-4"
+         }
+        ]
        }
       ],
       "hours": 24.5
@@ -677,7 +1036,19 @@
         "hours": 7,
         "answered": false,
         "quote": "Customers must pay an invoice in full. Part payments are not accepted.",
-        "source": "https://demo.invalid/wiki/1#Online-payment"
+        "source": "https://demo.invalid/wiki/1#Online-payment",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Customers must pay an invoice in full. Part payments are not accepted.",
+          "url": "https://demo.invalid/wiki/1#Online-payment"
+         },
+         {
+          "from": "ticket",
+          "quote": "Customers can pay part of an invoice.",
+          "url": "https://demo.invalid/browse/ACME-13"
+         }
+        ]
        },
        {
         "id": "fa0218a036e61c52",
@@ -687,7 +1058,19 @@
         "hours": 7,
         "answered": false,
         "quote": "PayTo moves to the second release. The first release takes cards only.",
-        "source": "https://demo.invalid/wiki/2"
+        "source": "https://demo.invalid/wiki/2",
+        "evidence": [
+         {
+          "from": "meeting",
+          "quote": "PayTo moves to the second release. The first release takes cards only.",
+          "url": "https://demo.invalid/wiki/2"
+         },
+         {
+          "from": "ticket",
+          "quote": "Add PayTo as a payment method for the first release.",
+          "url": "https://demo.invalid/browse/ACME-13"
+         }
+        ]
        }
       ],
       "hours": 14
@@ -712,7 +1095,19 @@
         "hours": 7,
         "answered": false,
         "quote": "Send the first reminder 3 days before the due date instead of 7.",
-        "source": "https://demo.invalid/wiki/2"
+        "source": "https://demo.invalid/wiki/2",
+        "evidence": [
+         {
+          "from": "meeting",
+          "quote": "Send the first reminder 3 days before the due date instead of 7.",
+          "url": "https://demo.invalid/wiki/2"
+         },
+         {
+          "from": "ticket",
+          "quote": "Send one email 7 days before the due date.",
+          "url": "https://demo.invalid/browse/ACME-6"
+         }
+        ]
        },
        {
         "id": "b698b5bf4941ed8e",
@@ -721,7 +1116,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "Remind customers by email about unpaid invoices."
+        "quote": "Remind customers by email about unpaid invoices.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "Remind customers by email about unpaid invoices.",
+          "url": "https://demo.invalid/browse/ACME-6"
+         }
+        ]
        }
       ],
       "hours": 10.5
@@ -741,7 +1143,19 @@
         "hours": 7,
         "answered": false,
         "quote": "An admin can turn reminders off for the whole account.",
-        "source": "https://demo.invalid/wiki/1#Payment-reminders"
+        "source": "https://demo.invalid/wiki/1#Payment-reminders",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "An admin can turn reminders off for the whole account.",
+          "url": "https://demo.invalid/wiki/1#Payment-reminders"
+         },
+         {
+          "from": "ticket",
+          "quote": "Each user can turn reminders off for themselves on their profile page.",
+          "url": "https://demo.invalid/browse/ACME-7"
+         }
+        ]
        }
       ],
       "hours": 7
@@ -765,7 +1179,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "Account admins must set up multi-factor authentication at their next sign-in."
+        "quote": "Account admins must set up multi-factor authentication at their next sign-in.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "Account admins must set up multi-factor authentication at their next sign-in.",
+          "url": "https://demo.invalid/browse/ACME-8"
+         }
+        ]
        }
       ],
       "hours": 3.5
@@ -785,7 +1206,19 @@
         "hours": 7,
         "answered": false,
         "quote": "The portal signs people out after 30 minutes without activity.",
-        "source": "https://demo.invalid/wiki/1#Sign-in"
+        "source": "https://demo.invalid/wiki/1#Sign-in",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "The portal signs people out after 30 minutes without activity.",
+          "url": "https://demo.invalid/wiki/1#Sign-in"
+         },
+         {
+          "from": "ticket",
+          "quote": "Sign the user out after 60 minutes without activity.",
+          "url": "https://demo.invalid/browse/ACME-9"
+         }
+        ]
        }
       ],
       "hours": 7
@@ -818,7 +1251,14 @@
         "confidence": "high",
         "hours": 3.5,
         "answered": false,
-        "quote": "The ABN must be 11 digits."
+        "quote": "The ABN must be 11 digits.",
+        "evidence": [
+         {
+          "from": "ticket",
+          "quote": "The ABN must be 11 digits.",
+          "url": "https://demo.invalid/browse/ACME-11"
+         }
+        ]
        }
       ],
       "hours": 3.5
@@ -843,7 +1283,14 @@
         "hours": 7,
         "answered": false,
         "quote": "Every export and payment is logged with the user, the time and the IP address.",
-        "source": "https://demo.invalid/wiki/1#Audit-log"
+        "source": "https://demo.invalid/wiki/1#Audit-log",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Every export and payment is logged with the user, the time and the IP address.",
+          "url": "https://demo.invalid/wiki/1#Audit-log"
+         }
+        ]
        },
        {
         "id": "33c3d5ed1dbf6363",
@@ -853,7 +1300,14 @@
         "hours": 7,
         "answered": false,
         "quote": "Log entries are kept for 7 years.",
-        "source": "https://demo.invalid/wiki/1#Audit-log"
+        "source": "https://demo.invalid/wiki/1#Audit-log",
+        "evidence": [
+         {
+          "from": "spec",
+          "quote": "Log entries are kept for 7 years.",
+          "url": "https://demo.invalid/wiki/1#Audit-log"
+         }
+        ]
        }
       ],
       "hours": 14
@@ -878,7 +1332,14 @@
         "hours": 3.5,
         "answered": false,
         "quote": "Harbourline to confirm what goes in the yearly statement and whether it is a PDF.",
-        "source": "https://demo.invalid/wiki/2"
+        "source": "https://demo.invalid/wiki/2",
+        "evidence": [
+         {
+          "from": "meeting",
+          "quote": "Harbourline to confirm what goes in the yearly statement and whether it is a PDF.",
+          "url": "https://demo.invalid/wiki/2"
+         }
+        ]
        }
       ],
       "hours": 3.5
@@ -918,6 +1379,189 @@
    "rate": 100,
    "lateFactor": 8,
    "findings": 25
+  }
+ },
+ "sources": {
+  "spec": {
+   "title": "Customer portal: invoices and payments spec",
+   "lines": [
+    {
+     "p": "Agreed with Harbourline on 24 November 2026. This page is the source of truth for the first release of the customer portal."
+    },
+    {
+     "h": "Invoice list"
+    },
+    {
+     "li": "Customers see invoices from the last 24 months, newest first."
+    },
+    {
+     "li": "Each row shows the invoice number, issue date, due date, total and status."
+    },
+    {
+     "li": "The list shows 25 invoices per page."
+    },
+    {
+     "h": "Invoice export"
+    },
+    {
+     "li": "Customers can export an invoice as a PDF."
+    },
+    {
+     "li": "GST appears on its own line, separate from the total."
+    },
+    {
+     "li": "Only account admins can export invoices."
+    },
+    {
+     "h": "Payment reminders"
+    },
+    {
+     "li": "The portal emails a reminder 7 days before the due date and again 1 day after it."
+    },
+    {
+     "li": "An admin can turn reminders off for the whole account."
+    },
+    {
+     "h": "Online payment"
+    },
+    {
+     "li": "Customers can pay by card or PayTo."
+    },
+    {
+     "li": "Card payments show the 1.1% surcharge before the customer confirms."
+    },
+    {
+     "li": "Customers must pay an invoice in full. Part payments are not accepted."
+    },
+    {
+     "h": "Sign-in"
+    },
+    {
+     "li": "Account admins must use multi-factor authentication."
+    },
+    {
+     "li": "The portal signs people out after 30 minutes without activity."
+    },
+    {
+     "h": "Customer profile"
+    },
+    {
+     "li": "Account admins can change the billing email."
+    },
+    {
+     "li": "The ABN must be 11 digits."
+    },
+    {
+     "h": "Audit log"
+    },
+    {
+     "li": "Every export and payment is logged with the user, the time and the IP address."
+    },
+    {
+     "li": "Log entries are kept for 7 years."
+    }
+   ]
+  },
+  "meeting": {
+   "title": "Harbourline weekly call, 9 December 2026",
+   "lines": [
+    {
+     "h": "Overview"
+    },
+    {
+     "p": "Harbourline and the portal team reviewed progress on reminders and payments ahead of the first release."
+    },
+    {
+     "h": "Key topics"
+    },
+    {
+     "li": "Reminders: Harbourline finds that customers ignore an email sent a week early."
+    },
+    {
+     "li": "Payments: the PayTo agreement with the bank will not be signed before launch."
+    },
+    {
+     "li": "Sign-in: the team walked through multi-factor authentication and Harbourline was happy with it."
+    },
+    {
+     "h": "Decisions"
+    },
+    {
+     "li": "Send the first reminder 3 days before the due date instead of 7."
+    },
+    {
+     "li": "PayTo moves to the second release. The first release takes cards only."
+    },
+    {
+     "h": "Action items"
+    },
+    {
+     "li": "Portal team to update the reminder schedule."
+    },
+    {
+     "li": "Harbourline to send the new logo."
+    },
+    {
+     "h": "Open questions"
+    },
+    {
+     "li": "Harbourline to confirm what goes in the yearly statement and whether it is a PDF."
+    }
+   ]
+  },
+  "meetingAfter": {
+   "title": "Harbourline weekly call, 9 December 2026",
+   "lines": [
+    {
+     "h": "Overview"
+    },
+    {
+     "p": "Harbourline and the portal team reviewed progress on reminders and payments ahead of the first release."
+    },
+    {
+     "h": "Key topics"
+    },
+    {
+     "li": "Reminders: Harbourline finds that customers ignore an email sent a week early."
+    },
+    {
+     "li": "Payments: the PayTo agreement with the bank will not be signed before launch."
+    },
+    {
+     "li": "Sign-in: the team walked through multi-factor authentication and Harbourline was happy with it."
+    },
+    {
+     "h": "Decisions"
+    },
+    {
+     "li": "Send the first reminder 3 days before the due date instead of 7."
+    },
+    {
+     "li": "PayTo moves to the second release. The first release takes cards only."
+    },
+    {
+     "li": "Customers want CSV export as well as PDF, and any portal user can export, not just admins."
+    },
+    {
+     "h": "Action items"
+    },
+    {
+     "li": "Portal team to update the reminder schedule."
+    },
+    {
+     "li": "Harbourline to send the new logo."
+    },
+    {
+     "h": "Open questions"
+    },
+    {
+     "li": "Harbourline to confirm what goes in the yearly statement and whether it is a PDF."
+    }
+   ]
+  },
+  "contract": {
+   "title": "billing-api.json (attached to the spec)",
+   "code": "{\n  \"openapi\": \"3.0.3\",\n  \"info\": {\n    \"title\": \"Harbourline Billing API\",\n    \"version\": \"2.4.0\"\n  },\n  \"paths\": {\n    \"/customers/{id}/invoices\": {\n      \"get\": {\n        \"summary\": \"List invoices for a customer\",\n        \"parameters\": [\n          {\n            \"name\": \"id\",\n            \"in\": \"path\",\n            \"required\": true,\n            \"schema\": {\n              \"type\": \"string\"\n            }\n          },\n          {\n            \"name\": \"X-Tenant-Id\",\n            \"in\": \"header\",\n            \"required\": true,\n            \"schema\": {\n              \"type\": \"string\"\n            },\n            \"description\": \"Identifies the customer account. Every call needs it.\"\n          },\n          {\n            \"name\": \"page\",\n            \"in\": \"query\",\n            \"schema\": {\n              \"type\": \"integer\"\n            }\n          },\n          {\n            \"name\": \"pageSize\",\n            \"in\": \"query\",\n            \"schema\": {\n              \"type\": \"integer\"\n            }\n          }\n        ],\n        \"responses\": {\n          \"200\": {\n            \"description\": \"Invoices, newest first\",\n            \"content\": {\n              \"application/json\": {\n                \"schema\": {\n                  \"type\": \"object\",\n                  \"properties\": {\n                    \"items\": {\n                      \"type\": \"array\",\n                      \"items\": {\n                        \"type\": \"object\",\n                        \"properties\": {\n                          \"id\": {\n                            \"type\": \"string\"\n                          },\n                          \"number\": {\n                            \"type\": \"string\"\n                          },\n                          \"issueDate\": {\n                            \"type\": \"string\"\n                          },\n                          \"dueDate\": {\n                            \"type\": \"string\"\n                          },\n                          \"totalCents\": {\n                            \"type\": \"integer\"\n                          },\n                          \"gstCents\": {\n                            \"type\": \"integer\"\n                          },\n                          \"status\": {\n                            \"type\": \"string\",\n                            \"enum\": [\n                              \"PAID\",\n                              \"DUE\",\n                              \"OVERDUE\"\n                            ]\n                          }\n                        }\n                      }\n                    },\n                    \"nextPage\": {\n                      \"type\": \"integer\"\n                    }\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    },\n    \"/invoices/{id}/document\": {\n      \"get\": {\n        \"summary\": \"Download an invoice as a PDF\",\n        \"parameters\": [\n          {\n            \"name\": \"id\",\n            \"in\": \"path\",\n            \"required\": true,\n            \"schema\": {\n              \"type\": \"string\"\n            }\n          },\n          {\n            \"name\": \"X-Tenant-Id\",\n            \"in\": \"header\",\n            \"required\": true,\n            \"schema\": {\n              \"type\": \"string\"\n            },\n            \"description\": \"Identifies the customer account. Every call needs it.\"\n          }\n        ],\n        \"responses\": {\n          \"200\": {\n            \"description\": \"The invoice\",\n            \"content\": {\n              \"application/pdf\": {\n                \"schema\": {\n                  \"type\": \"string\",\n                  \"format\": \"binary\"\n                }\n              }\n            }\n          }\n        }\n      }\n    },\n    \"/payments\": {\n      \"post\": {\n        \"summary\": \"Pay an invoice\",\n        \"parameters\": [\n          {\n            \"name\": \"X-Tenant-Id\",\n            \"in\": \"header\",\n            \"required\": true,\n            \"schema\": {\n              \"type\": \"string\"\n            },\n            \"description\": \"Identifies the customer account. Every call needs it.\"\n          },\n          {\n            \"name\": \"Idempotency-Key\",\n            \"in\": \"header\",\n            \"required\": true,\n            \"schema\": {\n              \"type\": \"string\"\n            }\n          }\n        ],\n        \"requestBody\": {\n          \"required\": true,\n          \"content\": {\n            \"application/json\": {\n              \"schema\": {\n                \"type\": \"object\",\n                \"properties\": {\n                  \"invoiceId\": {\n                    \"type\": \"string\"\n                  },\n                  \"amountCents\": {\n                    \"type\": \"integer\"\n                  },\n                  \"method\": {\n                    \"type\": \"string\",\n                    \"enum\": [\n                      \"CARD\",\n                      \"PAYTO\"\n                    ]\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"responses\": {\n          \"201\": {\n            \"description\": \"Payment accepted\",\n            \"content\": {\n              \"application/json\": {\n                \"schema\": {\n                  \"type\": \"object\",\n                  \"properties\": {\n                    \"id\": {\n                      \"type\": \"string\"\n                    },\n                    \"status\": {\n                      \"type\": \"string\"\n                    }\n                  }\n                }\n              }\n            }\n          },\n          \"409\": {\n            \"description\": \"Invoice already paid\"\n          }\n        }\n      }\n    },\n    \"/customers/{id}\": {\n      \"patch\": {\n        \"summary\": \"Update customer details\",\n        \"parameters\": [\n          {\n            \"name\": \"id\",\n            \"in\": \"path\",\n            \"required\": true,\n            \"schema\": {\n              \"type\": \"string\"\n            }\n          },\n          {\n            \"name\": \"X-Tenant-Id\",\n            \"in\": \"header\",\n            \"required\": true,\n            \"schema\": {\n              \"type\": \"string\"\n            },\n            \"description\": \"Identifies the customer account. Every call needs it.\"\n          }\n        ],\n        \"requestBody\": {\n          \"required\": true,\n          \"content\": {\n            \"application/json\": {\n              \"schema\": {\n                \"type\": \"object\",\n                \"properties\": {\n                  \"billingEmail\": {\n                    \"type\": \"string\"\n                  },\n                  \"abn\": {\n                    \"type\": \"string\"\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"responses\": {\n          \"200\": {\n            \"description\": \"The updated customer\",\n            \"content\": {\n              \"application/json\": {\n                \"schema\": {\n                  \"type\": \"object\",\n                  \"properties\": {\n                    \"id\": {\n                      \"type\": \"string\"\n                    },\n                    \"name\": {\n                      \"type\": \"string\"\n                    },\n                    \"billingEmail\": {\n                      \"type\": \"string\"\n                    },\n                    \"abn\": {\n                      \"type\": \"string\"\n                    }\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}"
   }
  }
 }

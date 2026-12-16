@@ -1,5 +1,6 @@
 // Local: REST to server/index.js. Inside Jira (Forge Custom UI): the same calls through the app's resolver.
 const FORGE = import.meta.env.VITE_TARGET === 'forge';
+export const inForge = FORGE;
 const j = async r => { const b = await r.json(); if (!r.ok) throw new Error(b.error ?? r.statusText); return b; };
 const post = (url, body, method = 'POST') => fetch(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(j);
 let bridge;
@@ -35,4 +36,11 @@ export const api = FORGE ? {
 export async function planSrc(url) {
   if (url?.startsWith('kvs:')) { const [, site, key] = url.split(':'); return api.planImage(site, key); }
   return url;
+}
+
+// Opens a link: through Jira's router inside Forge (plain links are blocked there), a new tab otherwise
+export async function openLink(url) {
+  if (!FORGE) { window.open(url, '_blank', 'noopener'); return; }
+  bridge ??= await import('@forge/bridge');
+  return bridge.router.open(url);
 }
