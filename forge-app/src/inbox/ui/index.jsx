@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, DynamicTable, EmptyState, Heading, Inline, Label, Link, LoadingButton, Lozenge, ModalTransition, SectionMessage, Select, Spinner, Stack, Text, User } from '@forge/react';
+import ForgeReconciler, { Box, Button, DynamicTable, EmptyState, Heading, Inline, LineChart, ProgressBar, xcss, Label, Link, LoadingButton, Lozenge, ModalTransition, SectionMessage, Select, Spinner, Stack, Text, User } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
 import { call, errorText } from './call.js';
 import { Review } from './review.jsx';
@@ -30,6 +30,7 @@ function App() {
   const loaded = Boolean(data.demo?.complete);
   return (
     <Stack space="space.400">
+      <Alignment score={data.score} trend={data.trend} />
       <Problems pages={data.pages} />
       {(loaded || data.pages.length > 0) && <Findings data={data} refresh={refresh} />}
       {data.decided.length > 0 && <Decided decided={data.decided} refresh={refresh} />}
@@ -96,6 +97,37 @@ function AskRovo({ projectKey }) {
   const ask = () => rovo.open({ type: 'forge', agentKey: 'drift-agent', agentName: 'Drift', prompt: `What don't we know yet about project ${projectKey}?` })
     .then(() => setError(null), e => setError(errorText(e)));
   return <>{error && <Text>{error}</Text>}<Button onClick={ask}>Ask Rovo</Button></>;
+}
+
+const panel = xcss({ backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.300' });
+
+// One number for the sprint: how many linked tickets still agree with their spec, meeting notes and API file
+function Alignment({ score, trend }) {
+  if (!score || score.score === null) return null;
+  const tone = score.score >= 80 ? 'success' : 'default';
+  const last = trend.length > 1 ? trend.at(-1).score - trend.at(-2).score : 0;
+  return (
+    <Box xcss={panel}>
+      <Stack space="space.200">
+        <Inline spread="space-between" alignBlock="start">
+          <Stack space="space.050">
+            <Text>Sprint alignment</Text>
+            <Heading size="xxlarge">{`${score.score}%`}</Heading>
+            <Text>{`${score.aligned} of ${score.tickets} linked tickets match their spec, meeting notes and API file.`}</Text>
+          </Stack>
+          {last !== 0 && <Lozenge appearance={last > 0 ? 'success' : 'removed'} isBold>{`${last > 0 ? '+' : ''}${last} since ${trend.at(-2).day}`}</Lozenge>}
+        </Inline>
+        <ProgressBar value={score.score / 100} appearance={tone} ariaLabel={`Sprint alignment ${score.score}%`} />
+        {score.drifting.length > 0 && (
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Text>Drifting:</Text>
+            {score.drifting.map(k => <TicketLink key={k} issueKey={k} />)}
+          </Inline>
+        )}
+        {trend.length > 1 && <LineChart data={trend} xAccessor="day" yAccessor="score" title="Alignment by day" height={220} hideMenu />}
+      </Stack>
+    </Box>
+  );
 }
 
 // A check that failed looks just like a check that found nothing, so say it where nobody can miss it
