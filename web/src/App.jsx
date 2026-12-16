@@ -11,6 +11,7 @@ import { indexAnalysis, stateAt } from './model.js';
 import PlanPage from './work/Plan.jsx';
 import PeoplePage from './work/People.jsx';
 import CityPage from './work/City.jsx';
+import SpecCityPage from './work/SpecCity.jsx';
 import { Nav } from './work/Shell.jsx';
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
   if (route === 'plan') return <PlanPage />;
   if (route === 'people') return <PeoplePage />;
   if (route.startsWith('city')) return <CityPage focusId={route.split('/')[1]} />;
+  if (route.startsWith('spec')) return <SpecCityPage focus={route.split('/')[1]} />;
   return <SiteView id={route.split('/')[1] ?? 'dime'} />;
 }
 
