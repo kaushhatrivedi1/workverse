@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { route } from '@forge/api';
 import { readJson } from './http.js';
 
+const MAX_FILE = 5 * 1024 * 1024;
+
 export function confluenceClient(request) {
   return {
     /** Spaces this user can see, shared ones before personal ones. */
@@ -24,27 +26,25 @@ export function confluenceClient(request) {
       return { id: p.id, title: p.title, spaceId: p.spaceId, version: p.version?.number ?? 1, url: `${p._links?.base ?? ''}${p._links?.webui ?? ''}`, adf: JSON.parse(p.body.atlas_doc_format.value) };
     },
 
+    /** JSON files attached to a page, newest first. Big ones are skipped, since the app would run out of memory. */
+    async jsonFiles(pageId) {
+      const r = await readJson(await request(route`/wiki/api/v2/pages/${pageId}/attachments?sort=-modified-date&limit=100`, { headers: { accept: 'application/json' } }), 'Reading attachments');
+      return r.results.filter(a => (/\.json$/i.test(a.title) || /json/.test(a.mediaType ?? '')) && (a.fileSize ?? 0) <= MAX_FILE).slice(0, 5)
+        .map(a => ({ id: a.id, name: a.title, url: a.webuiLink && r._links?.base ? `${r._links.base}${a.webuiLink}` : undefined }));
+    },
+
+    async fileText(pageId, id) {
+      const res = await request(route`/wiki/rest/api/content/${pageId}/child/attachment/${id}/download`);
+      if (!res.ok) await readJson(res, 'Downloading the file'); // throws, with the reason
+      return res.text();
+    },
+
     async createPage({ spaceId, title, html }) {
       const p = await readJson(await request(route`/wiki/api/v2/pages`, {
         method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' },
         body: JSON.stringify({ spaceId, status: 'current', title, body: { representation: 'storage', value: html } }),
       }), `Creating the page "${title}"`);
       return { id: p.id, title: p.title, spaceId: p.spaceId, version: p.version?.number ?? 1, url: `${p._links?.base ?? ''}${p._links?.webui ?? ''}` };
-    },
-
-    /**
-     * The JSON files attached to a page, with their text. Listed with REST v2; the bytes come from the v1 download
-     * endpoint, because the download links v2 returns can't be fetched by apps.
-     */
-    async jsonAttachments(pageId) {
-      const r = await readJson(await request(route`/wiki/api/v2/pages/${pageId}/attachments?limit=50`, { headers: { accept: 'application/json' } }), 'Listing the page\'s files');
-      const json = r.results.filter(a => /json/.test(a.mediaType ?? '') || /\.json$/i.test(a.title ?? ''));
-      return Promise.all(json.map(async a => {
-        const res = await request(route`/wiki/rest/api/content/${pageId}/child/attachment/${a.id}/download`, {});
-        if (!res.ok) await readJson(res, `Downloading ${a.title}`); // throws with Atlassian's reason
-        const base = r._links?.base ?? '';
-        return { id: a.id, title: a.title, text: await res.text(), url: a.webuiLink ? `${base}${a.webuiLink}` : `${base}${a._links?.webui ?? ''}` };
-      }));
     },
 
     /** Uploads a JSON file to a page. The multipart body is built by hand, which is safe because it is all text. */

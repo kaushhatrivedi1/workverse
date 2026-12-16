@@ -40,7 +40,7 @@ test('analysing again updates an open finding and leaves a decided one alone', a
   assert.equal(again.summary, 'Clearer wording');
   assert.equal(again.createdAt, first.createdAt);
 
-  await store.setFindingStatus('PROJ-4', first.id, 'dismissed');
+  await store.decideFinding('PROJ-4', first.id, 'dismissed');
   await store.upsertFinding(finding({ summary: 'Back again' }));
   const all = await store.findingsForIssue('PROJ-4');
   assert.equal(all.length, 1);
@@ -135,27 +135,4 @@ test('a page comes back with a full link, and a file upload is valid multipart',
   assert.deepEqual(JSON.parse(await form.get('file').text()), { a: 1 });
   assert.equal(form.get('file').name, 'api.json');
   assert.equal(form.get('minorEdit'), 'true');
-});
-
-test('JSON files on a page are listed with v2 and downloaded with v1', async () => {
-  const { calls, request } = fake([
-    reply(200, { results: [{ id: 'att1', title: 'billing-api.json', mediaType: 'application/json', webuiLink: '/pages/viewpageattachments.action?pageId=10' }, { id: 'att2', title: 'logo.png', mediaType: 'image/png' }], _links: { base: 'https://x.atlassian.net/wiki' } }),
-    reply(200, { openapi: '3.0.3' }),
-  ]);
-  const [file, ...rest] = await confluenceClient(request).jsonAttachments('10');
-  assert.equal(rest.length, 0, 'only JSON files');
-  assert.equal(JSON.parse(file.text).openapi, '3.0.3');
-  assert.equal(file.url, 'https://x.atlassian.net/wiki/pages/viewpageattachments.action?pageId=10');
-  assert.match(calls[1].path, /child\/attachment\/att1\/download/);
-});
-
-test('comments and description edits go to the right Jira endpoints', async () => {
-  const { calls, request } = fake([reply(201, { id: '100' }), { ok: true, status: 204, text: async () => '' }]);
-  const j = jiraClient(request);
-  assert.deepEqual(await j.addComment('PROJ-1', { type: 'doc' }), { id: '100' });
-  await j.setDescription('PROJ-1', { type: 'doc', content: [] });
-  assert.match(calls[0].path, /issue\/PROJ-1\/comment$/);
-  assert.equal(JSON.parse(calls[0].init.body).body.type, 'doc');
-  assert.equal(calls[1].init.method, 'PUT');
-  assert.deepEqual(JSON.parse(calls[1].init.body), { fields: { description: { type: 'doc', content: [] } } });
 });

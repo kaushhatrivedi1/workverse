@@ -116,8 +116,8 @@ function site(tickets = { 'PROJ-1': 'Anyone can export.', 'PROJ-2': 'Second.' })
   const denied = () => Object.assign(new Error('denied'), { status: 404 });
   return {
     store: createStore(memoryBackend()),
-    confluence: { jsonAttachments: async () => [], page: async id => { if (id !== '10') throw denied(); return { ...page, adf: doc(heading('Invoice export', 2), bullets(section.lines), heading('Sign-in', 2), bullets(['Use two-factor codes.'])) }; } },
-    jira: { issue: async key => { if (!tickets[key]) throw denied(); return { key, summary: 'Export', adf: doc(paragraph(tickets[key])) }; } },
+    confluence: { jsonFiles: async () => [], page: async id => { if (id !== '10') throw denied(); return { ...page, adf: doc(heading('Invoice export', 2), bullets(section.lines), heading('Sign-in', 2), bullets(['Use two-factor codes.'])) }; } },
+    jira: { issues: async () => [], issue: async key => { if (!tickets[key]) throw denied(); return { key, summary: 'Export', adf: doc(paragraph(tickets[key])) }; } },
   };
 }
 const link = (s, n, over = {}) => linkTicket({ issueKey: `PROJ-${n}`, pageId: '10', section: 'invoice-export', accountId: 'me', ...s, ...over });
@@ -138,7 +138,7 @@ test('checking one ticket also files gaps on its neighbours, and a fixed gap goe
   assert.equal((await s.store.findingsForIssue('PROJ-2')).length, 1);
 
   const [decided] = await s.store.findingsForIssue('PROJ-2');
-  await s.store.setFindingStatus('PROJ-2', decided.id, 'dismissed');
+  await s.store.decideFinding('PROJ-2', decided.id, 'dismissed');
   const fixed = await analyseTicket({ ...s, issueKey: 'PROJ-1', model: answering(verdict('R1', { verdict: 'covered' })) });
   assert.equal(fixed.findings.length, 0);
   assert.equal((await s.store.findingsForIssue('PROJ-2'))[0].status, 'dismissed');

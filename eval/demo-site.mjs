@@ -18,22 +18,20 @@ export async function demoSite({ model, projectKey = 'DEMO', firstNumber = 1, si
   const store = createStore(memoryBackend());
   const issues = new Map();
   const pages = new Map();
-  const files = new Map(); // page id -> attached JSON files
+  const files = [];
   const bodies = { [specPage.title]: specPage.blocks, [meetingPage.title]: meetingPage.blocks };
   const jira = {
     issue: async key => issues.get(key),
+    issues: async keys => keys.map(k => issues.get(k)).filter(Boolean),
     openIssues: async () => [...issues.values()].reverse(),
     creatableType: async () => ({ id: '1', fields: ['description', 'labels'] }),
     createIssues: async sets => ({ errors: [], created: sets.map((f, i) => { const key = `${projectKey}-${i + firstNumber}`; issues.set(key, { key, summary: f.summary, adf: f.description }); return key; }) }),
   };
   const confluence = {
     createPage: async ({ title }) => { const id = String(pages.size + firstNumber); const p = { id, title, url: `${site}/wiki/${id}`, spaceId: '7', version: 1, adf: pageAdf(bodies[title]) }; pages.set(id, p); return p; },
-    attachJson: async ({ pageId, filename, json }) => {
-      const id = `att${files.size + 1}`;
-      files.set(pageId, [...(files.get(pageId) ?? []), { id, title: filename, text: JSON.stringify(json, null, 2), url: `${site}/wiki/${pageId}/attachments/${id}` }]);
-      return { id, filename };
-    },
-    jsonAttachments: async pageId => files.get(pageId) ?? [],
+    attachJson: async ({ pageId, filename, json }) => { files.push({ id: `att${files.length}`, pageId, name: filename, text: JSON.stringify(json) }); return { id: 'a' }; },
+    jsonFiles: async id => files.filter(f => f.pageId === id),
+    fileText: async (_, id) => files.find(f => f.id === id).text,
     page: async id => pages.get(id),
   };
   const demo = await loadDemo({ jira, confluence, store, projectKey, spaceId: '7' });
@@ -63,6 +61,8 @@ export async function demoSite({ model, projectKey = 'DEMO', firstNumber = 1, si
       pages.get(notes).adf = pageAdf(editedNotes());
       await run({ pageIds: [notes] });
     },
+    /** A page was edited, so the app checks whatever changed on it. */
+    recheck: id => run({ pageIds: [id] }),
     findings: async () => (await store.findingsForProject(projectKey)).map(f => ({ ...f, ref: refs.get(f.issueKey) })),
   };
 }
