@@ -288,6 +288,11 @@ permissions:
   content:
     styles:
       - unsafe-inline
+  external:
+    fetch:
+      backend:
+        # Gemini, for the AI checks on anything other than the demo data; only used when GEMINI_API_KEY is set
+        - generativelanguage.googleapis.com
 app:
   id: ari:cloud:ecosystem::app/b118bbed-e43e-40b3-9bf4-9c80b468c9a2
   runtime:
