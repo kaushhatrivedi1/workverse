@@ -6,7 +6,9 @@ import { savings } from '../forge-app/src/drift/cost.js';
 import { alignment } from '../forge-app/src/drift/score.js';
 import demoAnswers from '../forge-app/src/drift/llm/recordings.js';
 import { recordedModel } from '../forge-app/src/drift/llm/recorded.js';
-import { demoSite } from './demo-site.mjs';
+import { contract } from '../forge-app/src/demo-data/contract.js';
+import { meetingPage, specPage } from '../forge-app/src/demo-data/scenario.js';
+import { demoSite, editedNotes } from './demo-site.mjs';
 
 const site = await demoSite({ model: recordedModel(demoAnswers), projectKey: 'ACME' });
 await site.pressButtons();
@@ -23,5 +25,13 @@ const before = await snapshot();
 await site.editNotes();
 const after = await snapshot();
 const out = new URL('../web/public/drift-city.json', import.meta.url);
-fs.writeFileSync(out, JSON.stringify({ project: 'ACME', note: 'Demo project, checked by the Drift app with saved model answers.', before, after }, null, 1));
+// the source documents, so the local app can open the passage a gap quotes (inside Jira the real pages open instead)
+const lines = blocks => blocks.flatMap(b => (b.h ? [{ h: b.h }] : b.p ? [{ p: b.p }] : (b.ul ?? b.tasks ?? []).map(li => ({ li: typeof li === 'string' ? li : li.text ?? String(li) }))));
+const sources = {
+  spec: { title: specPage.title, lines: lines(specPage.blocks) },
+  meeting: { title: meetingPage.title, lines: lines(meetingPage.blocks) },
+  meetingAfter: { title: meetingPage.title, lines: lines(editedNotes()) },
+  contract: { title: 'billing-api.json (attached to the spec)', code: JSON.stringify(contract, null, 2) },
+};
+fs.writeFileSync(out, JSON.stringify({ project: 'ACME', note: 'Demo project, checked by the Drift app with saved model answers.', before, after, sources }, null, 1));
 console.log(`Spec City demo: ${before.totals.gaps} gaps before the meeting edit, ${after.totals.gaps} after. Score ${before.score.score}% then ${after.score.score}%.`);
