@@ -151,7 +151,14 @@ function TicketCard({ t, onClose, onQuote, inJira }) {
       </div>
       <h2><span className="key">{t.key}</span>{t.summary}</h2>
       {t.gaps.length > 0 && <p className="spec-hint">Click a quote, or the building again, to read the source at that passage.</p>}
-      {inJira && <a className="small" href={`/browse/${t.key}`} onClick={ev => { ev.preventDefault(); openLink(`/browse/${t.key}`); }}>Open {t.key} in Jira ↗</a>}
+      {inJira && (
+        <div className="card-actions">
+          <button className="btn" onClick={() => openLink(`/browse/${t.key}`)}>Open {t.key} in Jira ↗</button>
+          {(t.spec?.url || t.gaps.find(g => g.source)?.source) && (
+            <button className="btn ghost" title={t.spec?.title} onClick={() => openLink(t.spec?.url ?? t.gaps.find(g => g.source).source)}>Open the spec in Confluence ↗</button>
+          )}
+        </div>
+      )}
       {t.gaps.length === 0 ? <p className="dim">No open gaps. This ticket agrees with its spec, the meeting notes and the API file.</p> : (
         <>
           <div className="f-stats"><span><b>{t.gaps.length}</b>open {t.gaps.length === 1 ? 'gap' : 'gaps'}</span><span><b>{t.hours} h</b>rework at stake</span></div>

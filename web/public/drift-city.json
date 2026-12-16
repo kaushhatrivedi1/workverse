@@ -8,6 +8,10 @@
     "tickets": [
      {
       "key": "ACME-1",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Invoice export",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Add export button to the invoices page",
       "done": false,
       "size": 5,
@@ -52,6 +56,10 @@
      },
      {
       "key": "ACME-2",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Invoice export",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Restrict invoice export to account admins",
       "done": false,
       "size": 5,
@@ -66,6 +74,10 @@
     "tickets": [
      {
       "key": "ACME-3",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Invoice list",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Load invoices from the Billing API",
       "done": false,
       "size": 4,
@@ -142,6 +154,10 @@
      },
      {
       "key": "ACME-5",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Invoice list",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Add paging to the invoice list",
       "done": false,
       "size": 4,
@@ -174,6 +190,10 @@
      },
      {
       "key": "ACME-15",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Invoice list",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Highlight overdue invoices",
       "done": false,
       "size": 3,
@@ -227,6 +247,10 @@
     "tickets": [
      {
       "key": "ACME-4",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Online payment",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Pay an invoice by card",
       "done": false,
       "size": 3,
@@ -314,6 +338,10 @@
      },
      {
       "key": "ACME-13",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Online payment",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Pay an invoice with PayTo",
       "done": false,
       "size": 3,
@@ -373,6 +401,10 @@
     "tickets": [
      {
       "key": "ACME-6",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Payment reminders",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Send payment reminder emails",
       "done": false,
       "size": 4,
@@ -421,6 +453,10 @@
      },
      {
       "key": "ACME-7",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Payment reminders",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Let customers turn off reminders",
       "done": false,
       "size": 4,
@@ -458,6 +494,10 @@
     "tickets": [
      {
       "key": "ACME-8",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Sign-in",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Require multi-factor authentication for admins",
       "done": false,
       "size": 6,
@@ -484,6 +524,10 @@
      },
      {
       "key": "ACME-9",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Sign-in",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Sign out inactive users",
       "done": false,
       "size": 3,
@@ -521,6 +565,10 @@
     "tickets": [
      {
       "key": "ACME-10",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Customer profile",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Edit the billing email",
       "done": false,
       "size": 3,
@@ -530,6 +578,10 @@
      },
      {
       "key": "ACME-11",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Customer profile",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Check the ABN on the profile page",
       "done": false,
       "size": 4,
@@ -561,6 +613,10 @@
     "tickets": [
      {
       "key": "ACME-12",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Audit log",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Log exports and payments",
       "done": false,
       "size": 3,
@@ -610,6 +666,7 @@
     "tickets": [
      {
       "key": "ACME-14",
+      "spec": null,
       "summary": "Download a yearly statement",
       "done": false,
       "size": 3,
@@ -678,6 +735,10 @@
     "tickets": [
      {
       "key": "ACME-1",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Invoice export",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Add export button to the invoices page",
       "done": false,
       "size": 5,
@@ -738,6 +799,10 @@
      },
      {
       "key": "ACME-2",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Invoice export",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Restrict invoice export to account admins",
       "done": false,
       "size": 5,
@@ -775,6 +840,10 @@
     "tickets": [
      {
       "key": "ACME-3",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Invoice list",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Load invoices from the Billing API",
       "done": false,
       "size": 4,
@@ -851,6 +920,10 @@
      },
      {
       "key": "ACME-5",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Invoice list",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Add paging to the invoice list",
       "done": false,
       "size": 4,
@@ -883,6 +956,10 @@
      },
      {
       "key": "ACME-15",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Invoice list",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Highlight overdue invoices",
       "done": false,
       "size": 3,
@@ -936,6 +1013,10 @@
     "tickets": [
      {
       "key": "ACME-4",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Online payment",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Pay an invoice by card",
       "done": false,
       "size": 3,
@@ -1023,6 +1104,10 @@
      },
      {
       "key": "ACME-13",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Online payment",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Pay an invoice with PayTo",
       "done": false,
       "size": 3,
@@ -1082,6 +1167,10 @@
     "tickets": [
      {
       "key": "ACME-6",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Payment reminders",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Send payment reminder emails",
       "done": false,
       "size": 4,
@@ -1130,6 +1219,10 @@
      },
      {
       "key": "ACME-7",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Payment reminders",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Let customers turn off reminders",
       "done": false,
       "size": 4,
@@ -1167,6 +1260,10 @@
     "tickets": [
      {
       "key": "ACME-8",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Sign-in",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Require multi-factor authentication for admins",
       "done": false,
       "size": 6,
@@ -1193,6 +1290,10 @@
      },
      {
       "key": "ACME-9",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Sign-in",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Sign out inactive users",
       "done": false,
       "size": 3,
@@ -1230,6 +1331,10 @@
     "tickets": [
      {
       "key": "ACME-10",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Customer profile",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Edit the billing email",
       "done": false,
       "size": 3,
@@ -1239,6 +1344,10 @@
      },
      {
       "key": "ACME-11",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Customer profile",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Check the ABN on the profile page",
       "done": false,
       "size": 4,
@@ -1270,6 +1379,10 @@
     "tickets": [
      {
       "key": "ACME-12",
+      "spec": {
+       "title": "Customer portal: invoices and payments spec · Audit log",
+       "url": "https://demo.invalid/wiki/1"
+      },
       "summary": "Log exports and payments",
       "done": false,
       "size": 3,
@@ -1319,6 +1432,7 @@
     "tickets": [
      {
       "key": "ACME-14",
+      "spec": null,
       "summary": "Download a yearly statement",
       "done": false,
       "size": 3,
