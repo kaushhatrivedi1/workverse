@@ -11,6 +11,7 @@ import { EffectComposer, Bloom, Vignette, N8AO } from '@react-three/postprocessi
 import * as THREE from 'three';
 import { Sky } from './CityScene.jsx';
 import { ArchBridge, Butte, SailHall, Scenery, SpecSky } from './specThemes.jsx';
+import { Block, Roof, Streetscape, realLook } from './realCity.jsx';
 
 export const STATE = {
   aligned: ['#3ee0a5', 'Matches its sources'],
@@ -136,9 +137,20 @@ function useLabel(text, { color = '#e6edf5', size = 72, spacing = 14, alpha = 1 
   }, [text, color, size, spacing, alpha]);
 }
 
-function District({ d }) {
+function District({ d, real }) {
   const tex = useLabel(d.name, { alpha: 0.92 });
   const [col] = STATE[d.state];
+  if (real) {
+    return (
+      <group>
+        <Block d={d} col={col} />
+        <mesh rotation-x={-Math.PI / 2} position={[d.x, 0.13, d.z + d.d / 2 + 6.6]} raycast={() => null}>
+          <planeGeometry args={[Math.min(30, d.w + 8), 3.7]} />
+          <meshBasicMaterial map={tex} transparent opacity={0.8} toneMapped={false} depthWrite={false} />
+        </mesh>
+      </group>
+    );
+  }
   return (
     <group position={[d.x, 0, d.z]}>
       <mesh position-y={0.15} receiveShadow raycast={() => null}><boxGeometry args={[d.w + 3, 0.3, d.d + 3]} /><meshStandardMaterial color="#121a24" roughness={0.6} metalness={0.4} /></mesh>
@@ -242,12 +254,14 @@ function Arc({ from: src, lot, color, lit, dim, fresh, start }) {
 // ---------- a ticket ----------
 // Every window belongs to a gap: the facade is split into one band of floors per gap, from the ground up. Pointing at a
 // band lights it and names that gap; clicking it opens the quote behind it. A ticket with no gaps opens its card.
-function Building({ lot, selected, hovered, hoverBand, dimmed, fresh, rise, onClick, onHover, tags, blocky }) {
+function Building({ lot, selected, hovered, hoverBand, dimmed, fresh, rise, onClick, onHover, tags, blocky, theme, real, tallest }) {
   const { e, x, z, h } = lot;
   const [col, label] = STATE[e.state];
   const hoverGap = hovered ? e.gaps[hoverBand] : null;
-  const glass = useMemo(() => glassMaterial(col, blocky), [col, blocky]);
-  const tiers = useMemo(() => tiersFor(lot, blocky), [lot, blocky]);
+  // realistic offices for real places; the tinted glass boxes for Night and Blocks
+  const look = useMemo(() => (real ? realLook(lot, col, theme, tallest) : null), [real, lot, col, theme, tallest]);
+  const glass = useMemo(() => (look ? look.mats.at(-1) : glassMaterial(col, blocky)), [look, col, blocky]);
+  const tiers = useMemo(() => (look ? look.tiers : tiersFor(lot, blocky)), [look, lot, blocky]);
   const band = useRef(-1);
   const bandAt = ev => (e.gaps.length ? THREE.MathUtils.clamp(Math.floor(((ev.point.y - 0.3) / h) * e.gaps.length), 0, e.gaps.length - 1) : -1);
   const top = tiers.at(-1);
@@ -278,7 +292,7 @@ function Building({ lot, selected, hovered, hoverBand, dimmed, fresh, rise, onCl
       const up = ease(THREE.MathUtils.clamp((t - rise - 1.2) / 1.2, 0, 1));
       beam.current.scale.y = core.current.scale.y = Math.max(0.001, up);
       const flicker = e.state === 'contradicts' ? Math.sin(t * 2.4 + x) * 0.12 : 0;
-      beam.current.material.opacity = (dimmed ? 0.04 : 0.32) + flicker;
+      beam.current.material.opacity = (dimmed ? 0.04 : real ? 0.2 : 0.32) + flicker;
       core.current.material.opacity = dimmed ? 0.06 : 0.95;
     }
     if (!fresh) born.current = null; else if (born.current === null) born.current = t;
@@ -294,18 +308,18 @@ function Building({ lot, selected, hovered, hoverBand, dimmed, fresh, rise, onCl
         onPointerOver={ev => { ev.stopPropagation(); band.current = bandAt(ev); onHover(true, band.current); document.body.style.cursor = 'pointer'; }}
         onPointerOut={() => { band.current = -1; onHover(false); document.body.style.cursor = ''; }}>
         {tiers.map(([tw, th, td], i) => (
-          <mesh key={i} material={glass} castShadow receiveShadow position-y={tierY[i] + th / 2} scale={[tw, th, td]}><boxGeometry args={[1, 1, 1]} /></mesh>
+          <mesh key={i} material={look ? look.mats[i] : glass} castShadow receiveShadow position-y={tierY[i] + th / 2} scale={[tw, th, td]}><boxGeometry args={[1, 1, 1]} /></mesh>
         ))}
-        <group position-y={h}>
+        {look ? <group position-y={h}><Roof look={look} top={top} col={col} crownRef={crown} /></group> : <group position-y={h}>
           <mesh position-y={0.12} castShadow><boxGeometry args={[top[0] - 0.4, 0.24, top[2] - 0.4]} /><meshStandardMaterial color={selected ? '#4c9bff' : '#0e151e'} roughness={0.4} metalness={0.6} /></mesh>
           <mesh position-y={0.04}><boxGeometry args={[top[0] + 0.2, 0.1, top[2] + 0.2]} /><meshBasicMaterial ref={crown} color={col} transparent toneMapped={false} /></mesh>
-        </group>
+        </group>}
       </group>
       {beamH > 0 && (
         <group position-y={h + 0.2}>
           {/* a soft column of light with a bright core, fading as it rises */}
           <mesh ref={beam} position-y={beamH / 2} raycast={() => null}>
-            <cylinderGeometry args={[1.2, 1.9, beamH, 32, 1, true]} />
+            <cylinderGeometry args={real ? [0.7, 1.1, beamH, 24, 1, true] : [1.2, 1.9, beamH, 32, 1, true]} />
             <meshBasicMaterial color={col} alphaMap={fadeTex} transparent opacity={0.32} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} toneMapped={false} />
           </mesh>
           <mesh ref={core} position-y={beamH / 2} raycast={() => null}>
@@ -314,7 +328,7 @@ function Building({ lot, selected, hovered, hoverBand, dimmed, fresh, rise, onCl
           </mesh>
         </group>
       )}
-      {e.state === 'contradicts' && !dimmed && <Sparkles count={16} scale={[2.6, beamH, 2.6]} position-y={h + beamH / 2} size={2.6} speed={0.5} color={col} opacity={0.9} />}
+      {e.state === 'contradicts' && !dimmed && !real && <Sparkles count={16} scale={[2.6, beamH, 2.6]} position-y={h + beamH / 2} size={2.6} speed={0.5} color={col} opacity={0.9} />}
       <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={0.3} visible={false} raycast={() => null}>
         <ringGeometry args={[0.9, 1, 48]} />
         <meshBasicMaterial color={col} transparent opacity={0} depthWrite={false} toneMapped={false} />
@@ -399,6 +413,8 @@ export default function SpecScene({ lots, districts, sel, hover, hoverBand, only
     for (const g of l.e.gaps) { const s = sourceOf(g.type); if (!by.has(s)) by.set(s, g); }
     return [...by].map(([s, g]) => ({ key: `${l.e.key}:${s}`, src: s, lot: l, color: g.type === 'unknown' ? STATE.question[0] : SOURCES[s].color }));
   }), [lots]);
+  const real = !blocky && theme.landmarks === 'place';
+  const tallest = useMemo(() => list.reduce((m, l) => (l.h > (m?.h ?? 0) ? l : m), null)?.e.key, [lots]);
   const perSource = Object.fromEntries(Object.keys(SOURCES).map(id => [id, list.reduce((n, l) => n + l.e.gaps.filter(g => sourceOf(g.type) === id).length, 0)]));
   return (
     <>
@@ -420,12 +436,13 @@ export default function SpecScene({ lots, districts, sel, hover, hoverBand, only
           ? <MeshReflectorMaterial key={theme.ground.color} blur={[300, 90]} resolution={1024} mixBlur={1} mixStrength={18} roughness={0.8} depthScale={1} minDepthThreshold={0.4} maxDepthThreshold={1.4} color={theme.ground.color} metalness={0.6} mirror={theme.ground.mirror} />
           : <meshStandardMaterial color={theme.ground.color} roughness={1} />}
       </mesh>
-      <Grid position-y={0.05} infiniteGrid cellSize={blocky ? 2 : 4} cellThickness={0.5} cellColor={theme.grid[0]} sectionSize={blocky ? 12 : 24} sectionThickness={1} sectionColor={theme.grid[1]} fadeDistance={360} fadeStrength={1.6} followCamera={false} raycast={() => null} />
+      {real && <Streetscape districts={districts} theme={theme} />}
+      {!real && <Grid position-y={0.05} infiniteGrid cellSize={blocky ? 2 : 4} cellThickness={0.5} cellColor={theme.grid[0]} sectionSize={blocky ? 12 : 24} sectionThickness={1} sectionColor={theme.grid[1]} fadeDistance={360} fadeStrength={1.6} followCamera={false} raycast={() => null} />}
       <Scenery theme={theme} blocky={blocky} />
       {Object.keys(SOURCES).map(id => <Source key={id} id={id} count={perSource[id]} pulse={pulse} onOpen={onSource} place={theme.landmarks === 'place'} blocky={blocky} />)}
-      {districts.map(d => <District key={d.name} d={d} />)}
+      {districts.map(d => <District key={d.name} d={d} real={real} />)}
       {list.map(l => (
-        <Building key={l.e.key} lot={l} rise={t0 + l.order * 0.09} selected={sel === l.e.key} hovered={hover === l.e.key} hoverBand={hover === l.e.key ? hoverBand : -1} blocky={blocky} fresh={fresh.has(l.e.key)}
+        <Building key={l.e.key} lot={l} theme={theme} real={real} tallest={tallest === l.e.key} rise={t0 + l.order * 0.09} selected={sel === l.e.key} hovered={hover === l.e.key} hoverBand={hover === l.e.key ? hoverBand : -1} blocky={blocky} fresh={fresh.has(l.e.key)}
           dimmed={only ? l.e.state !== only : false} tags={tags}
           onClick={b => onSelect(l.e.key, b)} onHover={(h, b) => onHover(h ? l.e.key : null, b)} />
       ))}

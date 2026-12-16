@@ -67,7 +67,7 @@ export const SPEC_STEPS = [
   },
   {
     title: 'The colour says if the ticket agrees with its documents',
-    text: 'Green: the ticket matches the spec, the meeting notes and the API file. Amber: the documents leave a question open. Red, with a beam of light: the ticket says something a document contradicts. Red tickets are the ones to fix before the sprint.',
+    text: 'Green: the ticket matches the spec, the meeting notes and the API file. Amber: the documents leave a question open. Red, with a beam of light from the roof: the ticket says something a document contradicts. The roof edge and some lit offices take the same colour. Red tickets are the ones to fix before the sprint.',
     pic: <svg viewBox="0 0 300 130"><Ground /><Tower x={50} h={56} col="#3ee0a5" /><Tower x={130} h={56} col="#ffb547" /><Tower x={210} h={56} col="#ff5468" beam /><Note x={61} y={50} anchor="middle">Matches</Note><Note x={141} y={50} anchor="middle">Question</Note><Note x={252} y={74}>Contradicts</Note></svg>,
   },
   {
