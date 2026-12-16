@@ -94,7 +94,15 @@ forge install           # once for Jira, once for Confluence, on the same site
 2. Wait for **Watched pages** to say the check is done, then review a finding.
 3. Edit the meeting notes: under Decisions, add "Customers want CSV export as well as PDF, and any portal user can export, not just admins." Two more tickets are flagged.
 
-**The AI model.** The app doesn't have a live model yet. It replays answers saved by `npm run dryrun`, so the AI checks work on the demo data and that one edit, and say so plainly on anything else. The API check and every screen work on any project.
+**The AI model.** The demo data is answered from saved replies, so it is instant and repeatable. Everything else, your own specs, meeting notes and tickets, goes to Gemini once you give the app a key:
+
+```sh
+forge variables set --encrypt GEMINI_API_KEY <your key from aistudio.google.com>
+forge variables set GEMINI_MODEL gemini-4-hydrogen   # optional, this is the default
+forge deploy
+```
+
+Without a key the AI checks run only on the demo data and say so plainly elsewhere; the API check, the meeting watcher's code checks and every screen work on any project. With a key, page text is sent to Google (`generativelanguage.googleapis.com`, declared in the manifest), so the app no longer qualifies for "Runs on Atlassian". On Gemini's free tier Google may use what it receives to improve its products: use a paid key for real customer data.
 
 ### Permissions and why
 
@@ -108,6 +116,7 @@ forge install           # once for Jira, once for Confluence, on the same site
 | `write:page:confluence`, `write:confluence-file` | create the demo pages and their API file |
 | `storage:app` | keep links, findings and decisions |
 | `read:jira-user` | used by the building view, not by Drift |
+| egress `generativelanguage.googleapis.com` | the AI checks, only when `GEMINI_API_KEY` is set |
 
 Screens and the agent act as the person using them, so they show and change only what that person may. Background checks read as the app; a finding that quotes a page you can't open is hidden from you.
 
