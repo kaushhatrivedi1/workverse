@@ -2,6 +2,7 @@
 // `jira` and `confluence` must be the person asking, because what they can open decides what they are told.
 import { pageOf, readablePages } from './access.js';
 import { watchedPages } from './watch.js';
+import { hoursSaved, savings } from './cost.js';
 
 // keep the answer small enough for a chat
 const MAX_GAPS = 40;
@@ -16,6 +17,7 @@ const gap = f => ({
   evidence: f.evidence.map(e => ({ from: { spec: 'spec', meeting: 'meeting notes', ticket: 'ticket', contract: 'API file' }[e.from] ?? 'source', quote: e.quote, link: e.sourceUrl })),
   ...(f.proposedQuestion ? { questionToAsk: f.proposedQuestion } : {}),
   ...(f.proposedEdit ? { suggestedEdit: f.proposedEdit } : {}),
+  hoursSavedIfSettledNow: hoursSaved(f),
 });
 
 const check = p => ({ page: p.title, link: p.url, lastChecked: p.state === 'done' ? p.at : null, ...(p.state === 'done' ? (p.warning ? { problem: p.warning } : {}) : { problem: p.error ?? 'Not checked yet, or a check is still running.' }) });
@@ -49,6 +51,7 @@ export async function listGaps({ projectKey, jira, confluence, store }) {
     project: projectKey,
     covers: inSprint.length ? 'unfinished tickets in the active sprint' : 'all unfinished tickets, because none are in an active sprint',
     unfinishedTickets: tickets.length, totalGaps: gaps.length, counts,
+    reworkAvoided: { ...savings(gaps), how: 'Estimate: fixing a requirement at acceptance testing costs at least 8 times as much as before the sprint. Dollars at the hourly rate shown.' },
     tickets: tickets.filter(t => gaps.some(f => shown.has(f) && f.issueKey === t.key))
       .map(t => ({ ...t, gaps: gaps.filter(f => shown.has(f) && f.issueKey === t.key).map(gap) })),
     ...(gaps.length > shown.size ? { notListed: gaps.length - shown.size } : {}),
