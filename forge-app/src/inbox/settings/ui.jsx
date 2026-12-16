@@ -5,6 +5,8 @@ import ForgeReconciler, { Box, Button, ButtonGroup, Heading, Inline, Label, Loze
 import { invoke } from '@forge/bridge';
 
 const card = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.300' });
+const THEMES = [{ label: 'Tempe × Sydney', value: 'fusion' }, { label: 'Tempe, US', value: 'us' }, { label: 'Sydney, AU', value: 'au' }, { label: 'Night', value: 'night' }];
+const STYLES = [{ label: 'Realistic', value: 'real' }, { label: 'Blocks', value: 'blocks' }];
 const LEVELS = [{ label: 'Low and above (show everything)', value: 'low' }, { label: 'Medium and above', value: 'medium' }, { label: 'High only (fewest false alarms)', value: 'high' }];
 
 function App() {
@@ -12,7 +14,7 @@ function App() {
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState(null);
-  const load = d => { setData(d); setDraft({ provider: d.config.ai.provider, model: d.config.ai.model, minConfidence: d.config.findings.minConfidence, countFrom: d.config.score.countFrom, hourlyRate: String(d.config.cost.hourlyRate), lateFactor: String(d.config.cost.lateFactor) }); };
+  const load = d => { setData(d); setDraft({ provider: d.config.ai.provider, model: d.config.ai.model, minConfidence: d.config.findings.minConfidence, countFrom: d.config.score.countFrom, theme: d.config.city.theme, style: d.config.city.style, hourlyRate: String(d.config.cost.hourlyRate), lateFactor: String(d.config.cost.lateFactor) }); };
   useEffect(() => { invoke('settings').then(load, e => setNote({ appearance: 'error', text: e.message })); }, []);
   if (!data || !draft) return note ? <SectionMessage appearance="error"><Text>{note.text}</Text></SectionMessage> : <Spinner label="Loading" />;
 
@@ -25,7 +27,7 @@ function App() {
   };
   const save = () => run('saveSettings', {
     ai: { provider: draft.provider, model: draft.model.trim() === provider.model ? '' : draft.model.trim() },
-    findings: { minConfidence: draft.minConfidence }, score: { countFrom: draft.countFrom },
+    findings: { minConfidence: draft.minConfidence }, score: { countFrom: draft.countFrom }, city: { theme: draft.theme, style: draft.style },
     cost: { hourlyRate: Number(draft.hourlyRate), lateFactor: Number(draft.lateFactor) },
   });
   const opt = list => list.map(p => ({ label: p.label, value: p.id }));
@@ -66,6 +68,17 @@ function App() {
           <Select inputId="min" options={LEVELS} value={LEVELS.find(l => l.value === draft.minConfidence)} onChange={o => set('minConfidence', o.value)} />
           <Label labelFor="count">A ticket counts as drifting with an open finding of</Label>
           <Select inputId="count" options={LEVELS} value={LEVELS.find(l => l.value === draft.countFrom)} onChange={o => set('countFrom', o.value)} />
+        </Stack>
+      </Box>
+
+      <Box xcss={card}>
+        <Stack space="space.200">
+          <Heading size="medium">Spec City</Heading>
+          <Text>The default look of the 3D city for everyone on this site. People can still switch it for themselves on the page.</Text>
+          <Label labelFor="theme">Place</Label>
+          <Select inputId="theme" options={THEMES} value={THEMES.find(t => t.value === draft.theme)} onChange={o => set('theme', o.value)} />
+          <Label labelFor="style">Style</Label>
+          <Select inputId="style" options={STYLES} value={STYLES.find(t => t.value === draft.style)} onChange={o => set('style', o.value)} />
         </Stack>
       </Box>
 
