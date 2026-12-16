@@ -5,6 +5,7 @@ import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { analyze, pin, indexSite } from './brain/agent.js';
 import { adfText, withSeedTimes } from './jira-text.js';
+import { specCity } from './inbox/city-resolver.js';
 
 const CHUNK = 200_000; // KVS values are capped at 240 KiB
 
@@ -115,6 +116,7 @@ resolver.define('planImage', async ({ payload }) => getBig(`plan:${payload.site}
 resolver.define('analysis', async ({ payload }) => (await currentAnalysis(payload.id)).analysis);
 resolver.define('apply', async ({ payload }) => linkIncident(payload.incident, payload.techName));
 resolver.define('settings', async () => settings());
+resolver.define('driftCity', async ({ payload }) => specCity(payload));
 resolver.define('saveSettings', async ({ payload }) => { await kvs.set('settings', { ...(await settings()), ...payload }); return settings(); });
 export const resolver_ = resolver.getDefinitions();
 export { resolver_ as resolver };
