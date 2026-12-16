@@ -1,12 +1,16 @@
-// The Spec City page: Drift's findings as a city. Score and rework at stake on the left, the chosen ticket's gaps and
-// the quotes behind them in a card, and a button that replays the moment a meeting edit lights up new gaps.
-import { useEffect, useMemo, useState } from 'react';
+// The Spec City page: Drift's findings as a city. A score ring and rework at stake on the left, the chosen ticket's
+// gaps with the quotes behind them in a card, and a reader that opens the spec, meeting notes or API file at the
+// quoted passage. Inside Jira the links open the real Confluence pages and Jira tickets instead.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Shell } from './Shell.jsx';
-import { api } from '../api.js';
-import SpecScene, { STATE, specLayout } from './SpecScene.jsx';
+import { api, inForge, openLink } from '../api.js';
+import SpecScene, { SOURCES, STATE, sourceOf, specLayout } from './SpecScene.jsx';
+import { STYLES, THEMES, pickTheme } from './specThemes.jsx';
 
-const KIND = { meeting_change: 'Changed in a meeting', contract_mismatch: 'Differs from API', spec_mismatch: 'Differs from spec', demo_gap: 'Not built', unknown: 'Not answered' };
+const KIND = { meeting_change: 'Changed in a meeting', contract_mismatch: 'Differs from the API file', spec_mismatch: 'Differs from the spec', demo_gap: 'Not built', unknown: 'Not answered anywhere' };
+const FROM = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket', contract: 'API file', live: 'Meeting notes' };
+const DOC = { spec: 'spec', meeting: 'meeting', live: 'meeting', contract: 'contract' };
 const money = n => `$${Math.round(n).toLocaleString('en-US')}`;
 
 export default function SpecCityPage({ focus }) {
@@ -19,17 +23,23 @@ function SpecCity({ focus }) {
   const [after, setAfter] = useState(false);
   const [sel, setSel] = useState(focus ?? null);
   const [hover, setHover] = useState(null);
+  const [hoverBand, setHoverBand] = useState(-1);
+  // the look: an admin's default from Drift settings, which anyone can change for themselves here
+  const [look, setLook] = useState(() => { try { return JSON.parse(localStorage.getItem('drift:city-look')) ?? {}; } catch { return {}; } });
+  const themeId = look.theme ?? data?.look?.theme ?? 'fusion', styleId = look.style ?? data?.look?.style ?? 'real';
+  const choose = next => { const v = { theme: themeId, style: styleId, ...next }; setLook(v); try { localStorage.setItem('drift:city-look', JSON.stringify(v)); } catch { /* private mode */ } };
   const [only, setOnly] = useState(null);
+  const [reading, setReading] = useState(null); // { doc, quote }
   useEffect(() => { api.driftCity().then(setData, e => setError(e.message)); }, []);
+  useEffect(() => { if (focus) setSel(focus); }, [focus]);
   useEffect(() => {
-    const onKey = ev => { if (ev.key === 'Escape') setSel(null); };
+    const onKey = ev => { if (ev.key === 'Escape') { if (reading) setReading(null); else setSel(null); } };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, []);
+  }, [reading]);
 
   const city = data && (after && data.after ? data.after : data.before ?? data.after);
   const layout = useMemo(() => city && specLayout(city), [city]);
-  // tickets with more open gaps after the edit than before
   const fresh = useMemo(() => {
     if (!after || !data?.before || !data?.after) return new Set();
     const count = c => new Map(c.sections.flatMap(s => s.tickets).map(t => [t.key, t.gaps.length]));
@@ -37,75 +47,167 @@ function SpecCity({ focus }) {
     return new Set([...count(data.after)].filter(([k, n]) => n > (was.get(k) ?? 0)).map(([k]) => k));
   }, [after, data]);
 
-  if (error) return <div className="city"><aside className="rail left city-intro"><p className="eyebrow">Spec City</p><h2 className="serif">Couldn't load the findings</h2><p className="dim">{error}</p></aside></div>;
-  if (!city) return <div className="city" />;
+  // a quote opens the passage it came from: the local reader for the demo, the real page inside Jira
+  const open = (from, quote, url) => {
+    const doc = DOC[from];
+    if (data?.sources && doc) setReading({ doc: doc === 'meeting' && after ? 'meetingAfter' : doc, quote });
+    else if (url) openLink(url);
+  };
+  // a landmark opens its whole document: the local copy in the demo, the real page inside Jira
+  const openSource = id => {
+    const doc = id === 'api' ? 'contract' : id;
+    if (data?.sources) setReading({ doc: doc === 'meeting' && after ? 'meetingAfter' : doc, quote: null });
+    else if (data?.links?.[doc]) openLink(data.links[doc]);
+  };
+
+  if (error) {
+    return (
+      <div className="city"><aside className="rail left city-intro">
+        <p className="eyebrow">Spec City</p><h2 className="serif">Nothing to show yet</h2><p className="dim">{error}</p>
+      </aside></div>
+    );
+  }
+  if (!city) return <div className="city"><div className="spec-loading"><i />Raising the city…</div></div>;
   const ticket = sel && layout.lots.get(sel)?.e;
-  const counts = Object.fromEntries(Object.keys(STATE).map(s => [s, city.sections.flatMap(x => x.tickets).filter(t => t.state === s).length]));
+  const all = city.sections.flatMap(x => x.tickets);
+  const counts = Object.fromEntries(Object.keys(STATE).map(s => [s, all.filter(t => t.state === s).length]));
 
   return (
     <div className="city">
-      <Canvas shadows dpr={[1, 2]} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 30, position: [118, 92, 150], near: 1, far: 2000 }} onPointerMissed={() => setSel(null)}>
-        <SpecScene lots={layout.lots} districts={layout.districts} sel={sel} hover={hover} only={only} fresh={fresh} onSelect={setSel} onHover={setHover} />
+      <Canvas shadows dpr={[1, 2]} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 30, position: [104, 86, 138], near: 1, far: 2000 }} onPointerMissed={() => setSel(null)}>
+        <SpecScene lots={layout.lots} districts={layout.districts} sel={sel} hover={hover} only={only} fresh={fresh} onSelect={(key, band) => {
+          const gap = layout.lots.get(key).e.gaps[band >= 0 ? band : 0];
+          const ev = gap?.evidence?.find(x => x.from !== 'ticket');
+          // a click on a band of windows opens that gap's source; a click elsewhere on a picked ticket opens its first
+          if (ev && (band >= 0 || key === sel)) open(ev.from, ev.quote, ev.url);
+          setSel(key);
+        }} onHover={(key, band) => { setHover(key); setHoverBand(band ?? -1); }} hoverBand={hoverBand} theme={pickTheme(themeId)} blocky={styleId === 'blocks'} onSource={openSource} />
       </Canvas>
 
-      <div className="city-legend">
+      <div className="city-legend spec-legend">
         {Object.entries(STATE).map(([k, [col, label]]) => <span key={k}><i style={{ background: col }} />{label}</span>)}
-        <span className="lit"><i />Beam height = rework at stake</span>
+        {Object.entries(SOURCES).map(([k, s]) => <span key={k}><i className="arc" style={{ background: s.color }} />Arc from {s.label.toLowerCase()}</span>)}
       </div>
 
-      {ticket ? <TicketCard t={ticket} project={data.project} onClose={() => setSel(null)} /> : (
+      {ticket ? <TicketCard t={ticket} onClose={() => setSel(null)} onQuote={open} inJira={inForge} /> : (
         <aside className="rail left city-intro spec-intro">
           <p className="eyebrow">Spec City · {data.project}</p>
-          <div className="score-big"><b>{city.score.score ?? '–'}%</b><span>sprint alignment</span></div>
-          <p className="dim">{city.score.aligned} of {city.score.tickets} linked tickets match their spec, meeting notes and API file. Each district is a spec section; each building is a ticket.</p>
+          <ScoreRing score={city.score} />
           <div className="f-stats">
             <span><b>{city.totals.gaps}</b>open gaps</span>
             <span><b>{city.savings.hours} h</b>rework at stake</span>
-            <span><b>{money(city.savings.dollars)}</b>at ${city.savings.rate}/h</span>
+            <span><b>{money(city.savings.dollars)}</b>at {money(city.savings.rate)}/h</span>
           </div>
+          <p className="dim">Each building is a ticket, grouped by spec section. Arcs of light run from the source it disagrees with. Click a building to see why, or a source to read it.</p>
           <div className="team-keys">{Object.entries(STATE).map(([k, [col, label]]) => (
             <button key={k} className={only === k ? 'on' : only ? 'off' : ''} aria-pressed={only === k} onClick={() => setOnly(x => (x === k ? null : k))}>
               <i style={{ background: col }} />{label}<em>{counts[k]}</em>
             </button>
           ))}</div>
           {data.before && data.after && (
-            <div className="replay">
-              <button className="btn" onClick={() => setAfter(a => !a)}>{after ? 'Show before the meeting' : 'Replay the meeting edit'}</button>
+            <div className={`replay ${after ? 'on' : ''}`}>
+              <button className="btn" onClick={() => { setSel(null); setAfter(a => !a); }}>{after ? '↺ Back to before the meeting' : '▶ Replay the meeting edit'}</button>
               <p className="muted small">{after
-                ? `The notes now say customers want CSV as well as PDF. ${fresh.size} ${fresh.size === 1 ? 'ticket' : 'tickets'} lit up within minutes.`
-                : 'Someone edits the meeting notes. Watch which tickets it changes.'}</p>
+                ? <>Someone added to the notes: <q>Customers want CSV export as well as PDF…</q> Drift flagged {fresh.size} {fresh.size === 1 ? 'ticket' : 'tickets'} within minutes. {fresh.size > 0 && <a href="#" onClick={ev => { ev.preventDefault(); setSel([...fresh][0]); }}>Show {[...fresh][0]}</a>}</>
+                : 'Watch what happens when someone edits the meeting notes after the tickets were written.'}</p>
             </div>
           )}
+          <div className="look">
+            <span className="lbl">Look</span>
+            <div className="seg">{Object.entries(THEMES).map(([id, t]) => <button key={id} className={themeId === id ? 'on' : ''} aria-pressed={themeId === id} title={t.note} onClick={() => choose({ theme: id })}>{t.label}</button>)}</div>
+            <div className="seg">{Object.entries(STYLES).map(([id, label]) => <button key={id} className={styleId === id ? 'on' : ''} aria-pressed={styleId === id} onClick={() => choose({ style: id })}>{label}</button>)}</div>
+          </div>
           <p className="muted small">Estimate: a requirement fixed at acceptance testing costs at least {city.savings.lateFactor}× as much as one fixed before the sprint.</p>
         </aside>
       )}
+
+      {reading && data.sources && <Reader doc={data.sources[reading.doc]} quote={reading.quote} onClose={() => setReading(null)} />}
     </div>
   );
 }
 
-function TicketCard({ t, onClose }) {
+function ScoreRing({ score }) {
+  const r = 34, c = 2 * Math.PI * r, v = score.score ?? 0;
+  const col = v >= 80 ? STATE.aligned[0] : v >= 50 ? STATE.question[0] : STATE.contradicts[0];
+  return (
+    <div className="score-ring">
+      <svg viewBox="0 0 84 84" width="84" height="84" aria-hidden="true">
+        <circle cx="42" cy="42" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8" />
+        <circle cx="42" cy="42" r={r} fill="none" stroke={col} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${(c * v) / 100} ${c}`} transform="rotate(-90 42 42)" style={{ transition: 'stroke-dasharray 0.9s ease' }} />
+      </svg>
+      <div><b>{score.score ?? '–'}%</b><span>sprint alignment</span><em>{score.aligned} of {score.tickets} tickets match their sources</em></div>
+    </div>
+  );
+}
+
+function TicketCard({ t, onClose, onQuote, inJira }) {
   const [col, label] = STATE[t.state];
   return (
-    <aside className="rail left feature">
+    <aside className="rail left feature spec-card">
       <div className="f-head">
         <span className="eyebrow" style={{ color: col }}>{label}</span>
         <button onClick={onClose} aria-label="Close">✕</button>
       </div>
       <h2><span className="key">{t.key}</span>{t.summary}</h2>
+      {t.gaps.length > 0 && <p className="spec-hint">Click a quote, or the building again, to read the source at that passage.</p>}
+      {inJira && <a className="small" href={`/browse/${t.key}`} onClick={ev => { ev.preventDefault(); openLink(`/browse/${t.key}`); }}>Open {t.key} in Jira ↗</a>}
       {t.gaps.length === 0 ? <p className="dim">No open gaps. This ticket agrees with its spec, the meeting notes and the API file.</p> : (
         <>
-          <div className="f-stats"><span><b>{t.gaps.length}</b>open gaps</span><span><b>{t.hours} h</b>rework at stake</span></div>
+          <div className="f-stats"><span><b>{t.gaps.length}</b>open {t.gaps.length === 1 ? 'gap' : 'gaps'}</span><span><b>{t.hours} h</b>rework at stake</span></div>
           {t.gaps.map(g => (
-            <div key={g.id} className="f-block gap">
+            <div key={g.id} className="f-block gap" style={{ '--src': g.type === 'unknown' ? STATE.question[0] : SOURCES[sourceOf(g.type)].color }}>
               <span className="lbl">{KIND[g.type]}{g.confidence !== 'high' ? ` · ${g.confidence} confidence` : ''}{g.answered ? ' · client answered' : ''}</span>
               <b>{g.summary}</b>
-              {g.quote && <blockquote>“{g.quote}”{g.source && <> <a href={g.source} target="_blank" rel="noreferrer">Source</a></>}</blockquote>}
-              <span className="muted small">Saves about {g.hours} h if settled now</span>
+              {(g.evidence ?? [{ from: 'spec', quote: g.quote, url: g.source }]).map(e => (
+                <button key={`${e.from}:${e.quote}`} className="quote" disabled={e.from === 'ticket'} onClick={() => onQuote(e.from, e.quote, e.url)} title={e.from === 'ticket' ? 'Quoted from this ticket' : `Open the ${FROM[e.from] ?? 'source'} at this passage`}>
+                  <span>{FROM[e.from] ?? 'Source'}</span>“{e.quote}”{e.from !== 'ticket' && <i>↗</i>}
+                </button>
+              ))}
+              <span className="muted small">Settling it now saves about {g.hours} h</span>
             </div>
           ))}
         </>
       )}
-      <p className="muted small">Review and approve fixes in the Drift inbox in Jira. Nothing changes a ticket without your approval.</p>
+      <p className="muted small">{inJira ? 'Approve, edit or dismiss these in the Drift inbox.' : 'In Jira, each gap is approved, edited or dismissed in the Drift inbox. Nothing changes a ticket without that click.'}</p>
+    </aside>
+  );
+}
+
+// The source document with the quoted passage highlighted and scrolled into view. A quote is matched exactly where it
+// can be; otherwise (an API file, or a paraphrase) the lines sharing its rarest words are marked.
+const norm = s => s.toLowerCase().replace(/[“”"'`.,:;()]/g, ' ').replace(/\s+/g, ' ').trim();
+const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'are', 'not', 'but', 'its', 'each', 'one', 'all', 'can', 'who', 'what', 'when', 'has', 'have', 'been', 'their', 'than', 'then', 'into', 'only', 'does', 'needs', 'requires', 'returns']);
+export function passage(texts, quote) {
+  if (!quote) return new Set();
+  const q = norm(quote);
+  const exact = texts.findIndex(t => { const n = norm(t); return n && (n.includes(q) || (n.length > 24 && q.includes(n))); });
+  if (exact >= 0) return new Set([exact]);
+  const lines = texts.map(norm);
+  const words = [...new Set(q.split(' ').filter(w => w.length > 2 && !STOP.has(w)))];
+  const rare = words.filter(w => { const n = lines.filter(l => l.includes(w)).length; return n > 0 && n <= 3; });
+  const scored = lines.map((l, i) => [i, rare.filter(w => l.includes(w)).length + words.filter(w => l.includes(w)).length / 10]);
+  const best = Math.max(0, ...scored.map(([, n]) => n));
+  return best >= 1 ? new Set(scored.filter(([, n]) => n >= Math.max(1, best - 0.5)).map(([i]) => i)) : new Set();
+}
+
+function Reader({ doc, quote, onClose }) {
+  const body = useRef(null);
+  const texts = doc.code ? doc.code.split('\n') : doc.lines.map(l => l.h ?? l.p ?? l.li);
+  const hits = useMemo(() => passage(texts, quote), [doc, quote]);
+  useEffect(() => { body.current?.querySelector('.hit')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [hits]);
+  const cls = i => (hits.has(i) ? 'hit' : '');
+  return (
+    <aside className="reader" role="dialog" aria-label={doc.title}>
+      <div className="reader-head">
+        <div><p className="eyebrow">Source</p><h3>{doc.title}</h3></div>
+        <button onClick={onClose} aria-label="Close">✕</button>
+      </div>
+      {quote && <div className="reader-quote"><span>Quoted by Drift</span>“{quote}”</div>}
+      <div className="reader-body" ref={body}>
+        {doc.code ? <pre>{texts.map((line, i) => <span key={i} className={cls(i)}>{line}{'\n'}</span>)}</pre>
+          : doc.lines.map((l, i) => (l.h ? <h4 key={i} className={cls(i)}>{l.h}</h4> : l.p ? <p key={i} className={cls(i)}>{l.p}</p> : <li key={i} className={cls(i)}>{l.li}</li>))}
+        {quote && hits.size === 0 && <p className="muted small">This passage isn't on the current version of the page, which is itself a sign the source changed.</p>}
+      </div>
     </aside>
   );
 }
