@@ -32,6 +32,13 @@ modules:
       function: onTicket
       events:
         - avi:jira:created:issue
+    - key: drift-on-ticket
+      function: onTicketChange
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
     - key: drift-on-page
       function: onPageChange
       events:
@@ -75,9 +82,13 @@ modules:
         - What don't we know yet about this sprint?
         - Which tickets changed because of a meeting?
         - Draft an email asking the client our open questions
+        - What changed since the last meeting?
       actions:
         - list-gaps
         - explain-ticket
+        - whats-new
+        - approve-gap
+        - dismiss-gap
   action:
     - key: list-gaps
       name: List gaps
@@ -90,6 +101,64 @@ modules:
           type: string
           required: false
           description: The Jira project key, for example ACME. Leave empty to use the project the user is looking at.
+    - key: whats-new
+      name: What's new
+      function: driftWhatsNew
+      actionVerb: GET
+      description: List the gaps Drift found recently, for example after someone edited the meeting notes or the spec. Returns each gap's ticket and gapId, and the questions to ask the client.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example ACME. Leave empty to use the project the user is looking at.
+        hours:
+          title: Hours
+          type: number
+          required: false
+          description: How far back to look, in hours. Defaults to 24.
+    - key: approve-gap
+      name: Approve gap
+      function: driftApproveGap
+      actionVerb: UPDATE
+      description: Write an approved fix for one gap to its Jira ticket, as the user. Either updates the ticket description with the suggested edit, or posts a comment with the question and its evidence. Only call after showing the user the exact ticket and text.
+      inputs:
+        ticketKey:
+          title: Ticket key
+          type: string
+          required: true
+          description: The ticket the gap is on, for example ACME-12.
+        gapId:
+          title: Gap id
+          type: string
+          required: true
+          description: The gapId from whats-new, list-gaps or explain-ticket.
+        how:
+          title: How
+          type: string
+          required: false
+          description: edit to change the ticket description, comment to post a comment. Defaults to edit when the gap has a suggestedEdit.
+        words:
+          title: Words
+          type: string
+          required: false
+          description: The user's own wording, if they changed the suggested text.
+    - key: dismiss-gap
+      name: Dismiss gap
+      function: driftDismissGap
+      actionVerb: UPDATE
+      description: Mark one gap as not a problem. Writes nothing to Jira.
+      inputs:
+        ticketKey:
+          title: Ticket key
+          type: string
+          required: true
+          description: The ticket the gap is on.
+        gapId:
+          title: Gap id
+          type: string
+          required: true
+          description: The gapId from whats-new, list-gaps or explain-ticket.
     - key: explain-ticket
       name: Explain ticket
       function: driftExplainTicket
@@ -176,6 +245,14 @@ modules:
       handler: index.panelResolver
     - key: driftListGaps
       handler: index.driftListGaps
+    - key: driftWhatsNew
+      handler: index.driftWhatsNew
+    - key: onTicketChange
+      handler: index.onTicketChange
+    - key: driftApproveGap
+      handler: index.driftApproveGap
+    - key: driftDismissGap
+      handler: index.driftDismissGap
     - key: driftExplainTicket
       handler: index.driftExplainTicket
     - key: onPageChange

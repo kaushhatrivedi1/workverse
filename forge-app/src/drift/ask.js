@@ -2,6 +2,7 @@
 // `jira` and `confluence` must be the person asking, because what they can open decides what they are told.
 import { pageOf, readablePages } from './access.js';
 import { watchedPages } from './watch.js';
+import { hoursSaved, savings } from './cost.js';
 
 // keep the answer small enough for a chat
 const MAX_GAPS = 40;
@@ -12,10 +13,12 @@ const KINDS = { unknown: 'open question', spec_mismatch: 'differs from spec', me
 const projectOf = issueKey => issueKey.slice(0, issueKey.lastIndexOf('-'));
 
 const gap = f => ({
+  gapId: f.id, ticket: f.issueKey,
   kind: KINDS[f.type], summary: f.summary, confidence: f.confidence,
   evidence: f.evidence.map(e => ({ from: { spec: 'spec', meeting: 'meeting notes', ticket: 'ticket', contract: 'API file' }[e.from] ?? 'source', quote: e.quote, link: e.sourceUrl })),
   ...(f.proposedQuestion ? { questionToAsk: f.proposedQuestion } : {}),
   ...(f.proposedEdit ? { suggestedEdit: f.proposedEdit } : {}),
+  hoursSavedIfSettledNow: hoursSaved(f),
 });
 
 const check = p => ({ page: p.title, link: p.url, lastChecked: p.state === 'done' ? p.at : null, ...(p.state === 'done' ? (p.warning ? { problem: p.warning } : {}) : { problem: p.error ?? 'Not checked yet, or a check is still running.' }) });
@@ -49,6 +52,7 @@ export async function listGaps({ projectKey, jira, confluence, store }) {
     project: projectKey,
     covers: inSprint.length ? 'unfinished tickets in the active sprint' : 'all unfinished tickets, because none are in an active sprint',
     unfinishedTickets: tickets.length, totalGaps: gaps.length, counts,
+    reworkAvoided: { ...savings(gaps), how: 'Estimate: fixing a requirement at acceptance testing costs at least 8 times as much as before the sprint. Dollars at the hourly rate shown.' },
     tickets: tickets.filter(t => gaps.some(f => shown.has(f) && f.issueKey === t.key))
       .map(t => ({ ...t, gaps: gaps.filter(f => shown.has(f) && f.issueKey === t.key).map(gap) })),
     ...(gaps.length > shown.size ? { notListed: gaps.length - shown.size } : {}),
@@ -68,6 +72,26 @@ export async function explainTicket({ issueKey, jira, confluence, store }) {
     linkedSpecs: mine.filter(canOpen).map(l => ({ page: l.pageTitle, section: l.heading ?? 'whole page', link: l.pageUrl })),
     gaps: open.filter(f => f.issueKey === issueKey).map(gap),
     ...(mine.length ? {} : { warning: 'No spec is linked to this ticket, so it has not been compared with one.' }),
+    pageChecks: checks,
+    ...(seesAll ? {} : { note: PARTIAL }),
+  };
+}
+
+const HOUR = 36e5;
+
+/** Gaps found recently, newest first: what a meeting or a page edit just changed, and what to ask the client now. */
+export async function recentGaps({ projectKey, hours = 24, confluence, store, now = Date.now() }) {
+  const { open, seesAll, checks } = await visible({ projectKey, confluence, store });
+  const since = now - hours * HOUR;
+  const fresh = open.filter(f => Date.parse(f.createdAt) >= since)
+    .sort((a, b) => URGENT.indexOf(a.type) - URGENT.indexOf(b.type) || b.createdAt.localeCompare(a.createdAt));
+  const tickets = [...new Set(fresh.map(f => f.issueKey))];
+  return {
+    project: projectKey, sinceHours: hours, newGaps: fresh.length, tickets,
+    gaps: fresh.slice(0, MAX_GAPS).map(f => ({ ...gap(f), found: f.createdAt })),
+    clientQuestions: fresh.filter(f => f.proposedQuestion).map(f => f.proposedQuestion),
+    reworkAvoided: savings(fresh),
+    ...(fresh.length ? {} : { note: `No new gaps in the last ${hours} hours. ${open.length} older gaps are still open in the Drift inbox.` }),
     pageChecks: checks,
     ...(seesAll ? {} : { note: PARTIAL }),
   };
