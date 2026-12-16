@@ -263,7 +263,7 @@ function Precedent({ c, p, e, others, team, poc }) {
       <div className="prec-grid">
         <div><span className="lbl">Point of contact</span><div className="row"><Avatar name={poc.name} team={team} size={24} />{poc.name}{!poc.active && <em> (left)</em>}</div></div>
         <div><span className="lbl">Team</span><div className="row">{members.map(m => <Avatar key={m.id} name={m.name} team={team} size={22} />)}</div></div>
-        <div><span className="lbl">GitHub</span><a href={e.github.url} target="_blank" rel="noreferrer" className="mono">{e.github.repo}#{e.github.issue}</a><div className="mono small">{e.branch}</div></div>
+        <div><span className="lbl">GitHub</span>{e.github.url ? <a href={e.github.url} target="_blank" rel="noreferrer" className="mono">{e.github.repo}#{e.github.issue}</a> : <span className="mono" title="Demo company: not a real repository">{e.github.repo}#{e.github.issue}</span>}<div className="mono small">{e.branch}</div></div>
         <div><span className="lbl">Confluence</span><span>{e.confluence.title}</span></div>
       </div>
       {others.length > 0 && <p className="muted small">Also similar: {others.map(o => o.title).join(', ')}</p>}
@@ -290,7 +290,7 @@ function ExportMenu({ result, items, people, precedent }) {
     <div className="export">
       <button className="btn ghost sm" onClick={() => download(`${slug(result.title)}.csv`, toJiraCsv(result, items, people), 'text/csv')}>Jira CSV</button>
       <button className="btn ghost sm" onClick={() => download(`${slug(result.title)}.md`, md(), 'text/markdown')}>Markdown</button>
-      <button className="btn ghost sm" onClick={async () => { await navigator.clipboard.writeText(md()); setCopied(true); setTimeout(() => setCopied(false), 1600); }}>{copied ? 'Copied' : 'Copy'}</button>
+      <button className="btn ghost sm" onClick={async () => { const ok = await navigator.clipboard.writeText(md()).then(() => true, () => false); setCopied(ok ? 'Copied' : 'Use Markdown instead'); setTimeout(() => setCopied(false), 1800); }}>{copied || 'Copy'}</button>
     </div>
   );
 }
