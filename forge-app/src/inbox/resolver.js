@@ -2,6 +2,7 @@
 import Resolver from '@forge/resolver';
 import { isComplete, loadDemo } from '../demo-data/load.js';
 import { tickets } from '../demo-data/scenario.js';
+import { alignment, recordScore } from '../drift/score.js';
 import { watchedPages } from '../drift/watch.js';
 import { defineReview, reviewable } from './review.js';
 import { confluence, jira, needsAccess, store } from './shared.js';
@@ -30,8 +31,10 @@ const resolver = new Resolver();
 
 resolver.define('overview', async req => {
   const projectKey = projectKeyOf(req);
-  const [demo, findings, pages] = await Promise.all([store.getDemo(projectKey), store.findingsForProject(projectKey), watchedPages(store, projectKey)]);
-  return { projectKey, demo: demoView(demo), pages, ...(await reviewable(findings)) };
+  const [demo, findings, pages, links] = await Promise.all([store.getDemo(projectKey), store.findingsForProject(projectKey), watchedPages(store, projectKey), store.linksForProject(projectKey)]);
+  const score = alignment({ links, findings });
+  const trend = await recordScore(store, projectKey, score);
+  return { projectKey, demo: demoView(demo), pages, score, trend, ...(await reviewable(findings)) };
 });
 
 defineReview(resolver, (req, issueKey) => issueKey.startsWith(`${projectKeyOf(req)}-`));
