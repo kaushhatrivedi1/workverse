@@ -13,7 +13,10 @@ export const queueCheck = ({ pageIds, full = false, delayInSeconds }) => queue.p
 
 export async function onPageChange(event) {
   if (event.selfGenerated) return; // Forge's own ignoreSelf filter only works for Jira events
-  const { id, space } = event.content ?? {};
+  // an attachment event is about the page the file is on, and only API files matter
+  const file = event.attachment;
+  if (file && !/\.json$/i.test(file.title ?? '')) return;
+  const { id, space } = file ? { id: file.container?.id, space: file.space } : event.content ?? {};
   if (!id || !isWatched(await store.allLinks(), { pageId: id, spaceId: space?.id })) return;
   await queueCheck({ pageIds: [String(id)] });
 }

@@ -5,6 +5,8 @@ export const kvsBackend = {
   get: key => kvs.get(key),
   set: (key, value) => kvs.set(key, value),
   delete: key => kvs.delete(key),
+  // only if nothing is there yet. The docs don't say how a refusal looks, so the caller reads the key back
+  setIfEmpty: (key, value) => kvs.set(key, value, { keyPolicy: 'FAIL_IF_EXISTS' }).catch(e => console.log(`Not set: ${e.code ?? e.message}`)),
   async list(prefix) {
     const out = [];
     let cursor;

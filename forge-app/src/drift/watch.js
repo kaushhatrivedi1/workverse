@@ -2,6 +2,7 @@
 // the outcome is saved on the page's record, which the inbox shows.
 import { adfLines } from './adf.js';
 import { asTickets, checkSpecSection, explain, linkedSection, pageSections } from './analyse.js';
+import { checkContracts, explainFile } from './contract-check.js';
 import { matchLines } from './lines.js';
 import { checkMeeting, isMeetingNotes, meetingScope } from './meeting.js';
 
@@ -11,6 +12,15 @@ const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
 
 /** Only pages in a space where a ticket is linked to a spec are worth reading. */
 export const isWatched = (links, { pageId, spaceId }) => links.some(l => l.pageId === String(pageId) || (l.spaceId && l.spaceId === String(spaceId)));
+
+/** The pages the app keeps an eye on for a project: every linked spec, and meeting notes in the same spaces. */
+export async function watchedPages(store, projectKey) {
+  const [links, records] = await Promise.all([store.linksForProject(projectKey), store.allPages()]);
+  const spaces = new Set(links.map(l => l.spaceId).filter(Boolean));
+  const list = new Map(links.map(l => [l.pageId, { pageId: l.pageId, title: l.pageTitle, url: l.pageUrl, spaceId: l.spaceId, state: 'new' }]));
+  for (const r of records) if (list.has(r.pageId) || (r.kind === 'meeting' && spaces.has(r.spaceId))) list.set(r.pageId, r);
+  return [...list.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
 
 /**
  * Reads the pages and checks whatever changed on them since last time.
@@ -33,12 +43,13 @@ export async function checkPages({ pageIds, full = false, jira, confluence, stor
     });
     if (!page) continue;
     const kind = links.some(l => l.pageId === page.id) ? 'spec' : isWatched(links, { pageId: page.id, spaceId: page.spaceId }) && isMeetingNotes(page) ? 'meeting' : null;
-    if (kind) jobs.push({ page, kind, errors: [] });
+    if (kind) jobs.push({ page, kind, errors: [], warnings: [] });
   }
 
-  const save = ({ page, kind, errors }, state) => store.savePage({
+  const save = ({ page, kind, errors, warnings }, state) => store.savePage({
     pageId: page.id, title: page.title, url: page.url, spaceId: page.spaceId, kind, state, at: new Date().toISOString(),
     ...(errors.length ? { error: [...new Set(errors.map(explain))].join(' ') } : {}),
+    ...(warnings.length ? { warning: warnings.map(explainFile).join(' ') } : {}),
   });
   await Promise.all(jobs.map(j => save(j, 'checking')));
 
@@ -66,6 +77,10 @@ export async function checkPages({ pageIds, full = false, jira, confluence, stor
   const specs = jobs.filter(j => j.kind === 'spec');
   for (const job of specs) {
     const { page } = job;
+    // costs nothing, so it runs every time, whatever changed
+    const issueKeys = [...new Set(links.filter(l => l.pageId === page.id).map(l => l.issueKey))];
+    job.warnings = await checkContracts({ page, issueKeys, jira, confluence, store }).catch(e => [Object.assign(e, { file: e.file ?? 'on this page' })]);
+    for (const e of job.warnings) console.error(`API file on ${page.id}: ${e.message}`);
     const before = await store.listForPage('line', page.id);
     const { lines, idOf } = matchLines(before, adfLines(page.adf));
     const within = new Map(); // line id -> the sections it is in
@@ -88,7 +103,7 @@ export async function checkPages({ pageIds, full = false, jira, confluence, stor
   // remember what was read only once it has been checked, so a failed check is tried again next time
   for (const job of specs.filter(j => !j.errors.length)) await store.saveForPage('line', job.page.id, job.lines);
   await Promise.all(jobs.map(j => save(j, j.errors.length ? 'failed' : 'done')));
-  return [...unread, ...jobs.flatMap(j => j.errors)];
+  return [...unread, ...jobs.flatMap(j => [...j.errors, ...j.warnings])];
 }
 
 async function runMeeting({ job: { page }, full, links, jira, store, model }) {

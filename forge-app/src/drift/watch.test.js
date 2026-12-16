@@ -155,8 +155,8 @@ function site() {
   const issues = { 'PROJ-1': 'Export as PDF.', 'PROJ-2': 'Only admins export.', 'PROJ-10': 'Use codes.' };
   const s = {
     store: createStore(memoryBackend()), pages, spec, asked: [],
-    confluence: { jsonAttachments: async () => [], page: async id => { if (!pages.has(id)) throw Object.assign(new Error('Reading the Confluence page failed (404)'), { status: 404 }); return pages.get(id); } },
-    jira: { issue: async key => ({ key, summary: key, adf: doc(paragraph(issues[key])) }), openIssues: async p => Object.keys(issues).filter(k => k.startsWith(`${p}-`)).reverse().map(key => ({ key, summary: key, adf: doc(paragraph(issues[key])) })) },
+    confluence: { jsonFiles: async () => [], page: async id => { if (!pages.has(id)) throw Object.assign(new Error('Reading the Confluence page failed (404)'), { status: 404 }); return pages.get(id); } },
+    jira: { issues: async () => [], issue: async key => ({ key, summary: key, adf: doc(paragraph(issues[key])) }), openIssues: async p => Object.keys(issues).filter(k => k.startsWith(`${p}-`)).reverse().map(key => ({ key, summary: key, adf: doc(paragraph(issues[key])) })) },
     answers: { lines: [], questions: [], changes: [] },
     async model(r) { s.asked.push(r); return JSON.stringify(s.answers); },
   };
@@ -190,7 +190,7 @@ test('a dismissed finding stays dismissed when its spec line gets a typo fixed',
   s.answers.lines = [gap];
   await s.check('10');
   const [f] = await s.store.findingsForIssue('PROJ-2');
-  await s.store.setFindingStatus('PROJ-2', f.id, 'dismissed');
+  await s.store.decideFinding('PROJ-2', f.id, 'dismissed');
   s.pages.set('10', s.spec(['Export as PDF, really.', 'Admins only, always.']));
   await s.check('10');
   await analyseTicket({ ...s, issueKey: 'PROJ-2' });
@@ -212,7 +212,7 @@ test('a decision flags tickets, and the spec check is told about it', async () =
 
   // the PM says the decision doesn't apply, so it no longer counts against the spec
   const [f] = await s.store.findingsForIssue('PROJ-2');
-  await s.store.setFindingStatus('PROJ-2', f.id, 'dismissed');
+  await s.store.decideFinding('PROJ-2', f.id, 'dismissed');
   s.asked.length = 0;
   await analyseTicket({ ...s, issueKey: 'PROJ-2' });
   assert.ok(s.asked.every(r => !r.user.includes('<decisions>')));

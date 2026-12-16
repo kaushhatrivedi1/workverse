@@ -1,17 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, DynamicTable, Heading, Inline, Label, Link, LoadingButton, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text } from '@forge/react';
-import { invoke } from '@forge/bridge';
-import { TYPES } from './types.js';
-
-// Resolvers answer with { error } for anything the reader can act on
-async function call(name, payload) {
-  const r = await invoke(name, payload);
-  if (r.error) throw new Error(r.error);
-  return r;
-}
-
-const SOURCES = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket', contract: 'API contract' };
-const CONFIDENCE = { high: 'High confidence', medium: 'Medium confidence', low: 'Low confidence' };
+import ForgeReconciler, { Button, Heading, Inline, Label, Link, LoadingButton, ModalTransition, SectionMessage, Select, Spinner, Stack, Strong, Text } from '@forge/react';
+import { call } from './call.js';
+import { Details, Review } from './review.jsx';
 
 const placeOf = (pageTitle, heading) => (heading ? `${heading} (${pageTitle})` : pageTitle);
 
@@ -21,6 +11,7 @@ function App() {
   const [error, setError] = useState(null);
   const [checked, setChecked] = useState(null); // { problems } once a check has finished
   const [adding, setAdding] = useState(false);
+  const [reviewing, setReviewing] = useState(null);
 
   const run = async (name, payload) => {
     setBusy(name); setError(null);
@@ -58,56 +49,22 @@ function App() {
         </Inline>
       )}
 
-      <ContractTable findings={findings.filter(f => f.type === 'contract_mismatch')} />
-      {findings.filter(f => f.type !== 'contract_mismatch').map(f => <Finding key={f.id} finding={f} />)}
+      {findings.map(f => <Finding key={f.id} finding={f} onReview={() => setReviewing(f)} />)}
       {checked && !findings.length && !checked.problems.length && <Text>No gaps or open questions found.</Text>}
+      <ModalTransition>
+        {reviewing && <Review key={reviewing.id} row={reviewing} onClose={() => setReviewing(null)} onDone={() => { setReviewing(null); run('panel'); }} />}
+      </ModalTransition>
     </Stack>
   );
 }
 
-function Finding({ finding }) {
-  const [label, appearance] = TYPES[finding.type];
-  return (
-    <Stack space="space.050">
-      <Inline space="space.100" alignBlock="center">
-        <Lozenge appearance={appearance}>{label}</Lozenge>
-        <Text>{CONFIDENCE[finding.confidence]}</Text>
-      </Inline>
-      <Text><Strong>{finding.summary}</Strong></Text>
-      {finding.evidence.map(e => (
-        <Text key={e.quote}>{SOURCES[e.from]}: “{e.quote}”{e.from !== 'ticket' && <> <Link href={e.sourceUrl} openNewTab>Open</Link></>}</Text>
-      ))}
-      {finding.proposedQuestion && <Text>Question to ask: {finding.proposedQuestion}</Text>}
-      {finding.proposedEdit && <Text>Suggested edit: {finding.proposedEdit}</Text>}
-    </Stack>
-  );
-}
-
-// API gaps side by side: what the ticket says, what the contract says, and the fix
-const CONTRACT_HEAD = { cells: [{ key: 'ticket', content: 'Ticket says' }, { key: 'contract', content: 'Contract says' }, { key: 'fix', content: 'Fix' }] };
-
-function ContractTable({ findings }) {
-  if (!findings.length) return null;
-  const quote = (f, from) => f.evidence.filter(e => e.from === from).map(e => e.quote).join(', ');
-  const contractUrl = findings.flatMap(f => f.evidence).find(e => e.from === 'contract')?.sourceUrl;
+function Finding({ finding, onReview }) {
   return (
     <Stack space="space.100">
-      <Inline space="space.100" alignBlock="center">
-        <Lozenge appearance={TYPES.contract_mismatch[1]}>{TYPES.contract_mismatch[0]}</Lozenge>
-        <Text><Strong>{findings.length === 1 ? '1 gap' : `${findings.length} gaps`} with the API contract</Strong></Text>
-        {contractUrl && <Link href={contractUrl} openNewTab>Open contract</Link>}
-      </Inline>
-      <DynamicTable
-        head={CONTRACT_HEAD}
-        rows={findings.map(f => ({
-          key: f.id,
-          cells: [
-            { key: 'ticket', content: `“${quote(f, 'ticket')}”` },
-            { key: 'contract', content: quote(f, 'contract') || f.summary },
-            { key: 'fix', content: f.proposedEdit ?? f.proposedQuestion ?? '' },
-          ],
-        }))}
-      />
+      <Details finding={finding} />
+      {finding.proposedQuestion && <Text>Question to ask: {finding.proposedQuestion}</Text>}
+      {finding.proposedEdit && <Text>Suggested edit: {finding.proposedEdit.replace(/`/g, '')}</Text>}
+      <Inline><Button spacing="compact" onClick={onReview}>Review</Button></Inline>
     </Stack>
   );
 }

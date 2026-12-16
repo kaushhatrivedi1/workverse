@@ -15,19 +15,30 @@ export function jiraClient(request) {
       return { key: r.key, summary: r.fields.summary, adf: r.fields.description };
     },
 
-    /** Adds a comment. `adf` is the comment body as an Atlassian document. */
-    async addComment(key, adf) {
-      const r = await readJson(await request(route`/rest/api/3/issue/${key}/comment`, {
-        method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ body: adf }),
-      }), `Commenting on ${key}`);
-      return { id: r.id };
+    /** Several issues in one go. Any that are gone, or that this person can't see, are left out. */
+    async issues(keys) {
+      const found = [];
+      for (let i = 0; i < keys.length; i += 100) {
+        const r = await readJson(await request(route`/rest/api/3/issue/bulkfetch`, {
+          method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' },
+          body: JSON.stringify({ issueIdsOrKeys: keys.slice(i, i + 100), fields: ['summary', 'description', 'status'] }),
+        }), 'Reading tickets');
+        found.push(...r.issues.map(x => ({ key: x.key, summary: x.fields.summary, adf: x.fields.description, status: x.fields.status?.name, done: x.fields.status?.statusCategory?.key === 'done' })));
+      }
+      return found;
     },
 
-    /** Replaces the description. Jira answers 204 with no body. */
     async setDescription(key, adf) {
-      await readJson(await request(route`/rest/api/3/issue/${key}`, {
+      const res = await request(route`/rest/api/3/issue/${key}`, {
         method: 'PUT', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ fields: { description: adf } }),
-      }), `Editing ${key}`);
+      });
+      if (!res.ok) await readJson(res, `Updating ${key}`); // throws, with the reason
+    },
+
+    async comment(key, adf) {
+      await readJson(await request(route`/rest/api/3/issue/${key}/comment`, {
+        method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ body: adf }),
+      }), `Commenting on ${key}`);
     },
 
     /** Up to 100 of a project's unfinished issues, the most recently changed ones if there are more. */
@@ -35,6 +46,21 @@ export function jiraClient(request) {
       const jql = `project = "${projectKey}" AND statusCategory != Done ORDER BY updated DESC`;
       const r = await get(route`/rest/api/3/search/jql?jql=${jql}&fields=summary,description&maxResults=100`, `Reading tickets in ${projectKey}`);
       return r.issues.map(i => ({ key: i.key, summary: i.fields.summary, adf: i.fields.description }));
+    },
+
+    /** A project's unfinished tickets without their descriptions, oldest key first, up to 500. */
+    async unfinished(projectKey, { inSprint = false } = {}) {
+      const jql = `project = "${projectKey}"${inSprint ? ' AND sprint in openSprints()' : ''} AND statusCategory != Done ORDER BY key ASC`;
+      const found = [];
+      let next = null;
+      do {
+        const r = await get(next
+          ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary,status&maxResults=100&nextPageToken=${next}`
+          : route`/rest/api/3/search/jql?jql=${jql}&fields=summary,status&maxResults=100`, `Reading tickets in ${projectKey}`);
+        found.push(...r.issues.map(i => ({ key: i.key, summary: i.fields.summary, status: i.fields.status?.name })));
+        next = r.nextPageToken;
+      } while (next && found.length < 500);
+      return found;
     },
 
     /** An issue type we can create with only a summary, description and label. */
