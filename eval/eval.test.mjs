@@ -7,6 +7,7 @@ import { suggestSection } from '../forge-app/src/drift/suggest.js';
 import { pageAdf, ticketDescription } from '../forge-app/src/demo-data/render.js';
 import { expected, specPage, tickets } from '../forge-app/src/demo-data/scenario.js';
 import { demoSite } from './demo-site.mjs';
+import { harmless } from './harmless.mjs';
 import { score } from './score.mjs';
 
 test('every site asks the same questions, so one set of saved answers fits them all', async () => {
@@ -39,4 +40,19 @@ test('the score counts catches, misses and false alarms', () => {
   const [pdf, gst] = expected.filter(e => e.ref === 'export' && e.type === 'spec_mismatch');
   const r = score([pdf, gst], [finding('export', pdf.quote), finding('mfa', gst.quote)]);
   assert.deepEqual([r.caught, r.missed, r.falseAlarms.map(f => f.ref)], [[pdf], [gst], ['mfa']]);
+});
+
+test('every harmless edit applies to the demo, and formatting ones never reach the model', async () => {
+  let calls = 0;
+  const free = [];
+  for (const { page, what, edit } of harmless) {
+    const site = await demoSite({ model: async () => { calls++; return JSON.stringify({ lines: [], questions: [], changes: [] }); } });
+    await site.firstCheck();
+    edit(site.pages.get(site[page]).adf);
+    calls = 0;
+    await site.recheck(site[page]);
+    if (!calls) free.push(what);
+  }
+  assert.equal(harmless.length, 15);
+  assert.deepEqual(free, harmless.slice(0, 9).map(h => h.what));
 });

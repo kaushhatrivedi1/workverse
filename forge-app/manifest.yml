@@ -41,6 +41,9 @@ modules:
         - avi:confluence:started:page
         - avi:confluence:snapshotted:page
         - avi:confluence:published:page
+        # a new version of an API file
+        - avi:confluence:created:attachment
+        - avi:confluence:updated:attachment
   consumer:
     - key: drift-worker
       queue: drift-jobs
@@ -48,7 +51,9 @@ modules:
   rovo:agent:
     - key: workverse-agent
       name: Workverse
-      description: Finds where service tickets happen in your building, groups them into root-cause incidents, routes the right technician and flags assets that keep failing.
+      description: Finds where service tickets happen in your building, groups them
+        into root-cause incidents, routes the right technician and flags assets
+        that keep failing.
       prompt: resource:agent-prompt;agent.md
       conversationStarters:
         - What is broken in the building right now?
@@ -61,12 +66,47 @@ modules:
         - route-incident
         - repeat-failures
         - link-duplicates
+    - key: drift-agent
+      name: Drift
+      description: Tells you what your team doesn't know yet about its tickets. Answers from the gaps Drift found between Jira tickets, Confluence specs and meeting notes, with the quotes that prove them.
+      icon: resource:drift-icons;icon.svg
+      prompt: resource:drift-agent-prompt;agent.md
+      conversationStarters:
+        - What don't we know yet about this sprint?
+        - Which tickets changed because of a meeting?
+        - Draft an email asking the client our open questions
+      actions:
+        - list-gaps
+        - explain-ticket
   action:
+    - key: list-gaps
+      name: List gaps
+      function: driftListGaps
+      actionVerb: GET
+      description: List what a sprint's or project's unfinished tickets leave open or get wrong, with quotes from specs and meeting notes. Use for questions about several tickets, meeting changes, or what to ask the client.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example ACME. Leave empty to use the project the user is looking at.
+    - key: explain-ticket
+      name: Explain ticket
+      function: driftExplainTicket
+      actionVerb: GET
+      description: Show the gaps found on one Jira ticket, the quotes that prove them, and the spec section it is linked to. Use when the question is about a single ticket.
+      inputs:
+        ticketKey:
+          title: Ticket key
+          type: string
+          required: false
+          description: The Jira ticket key, for example ACME-12. Leave empty to use the ticket the user is looking at.
     - key: locate-tickets
       name: Locate tickets
       function: locateTickets
       actionVerb: GET
-      description: Pin service tickets to a building, floor, room and asset. Use when asked where a ticket or problem is.
+      description: Pin service tickets to a building, floor, room and asset. Use when
+        asked where a ticket or problem is.
       inputs:
         ticketKeys:
           title: Ticket keys
@@ -77,7 +117,9 @@ modules:
       name: Find root causes
       function: findRootCauses
       actionVerb: GET
-      description: Group open tickets into incidents that share one cause (a switch, an air handler, a leak) and explain why. Use when asked what is broken or why many people report the same thing.
+      description: Group open tickets into incidents that share one cause (a switch,
+        an air handler, a leak) and explain why. Use when asked what is broken
+        or why many people report the same thing.
       inputs:
         floor:
           title: Floor
@@ -88,7 +130,8 @@ modules:
       name: Route incident
       function: routeIncident
       actionVerb: GET
-      description: Pick the nearest free technician with the right skill for an incident, with walking distance and floors.
+      description: Pick the nearest free technician with the right skill for an
+        incident, with walking distance and floors.
       inputs:
         incidentId:
           title: Incident id
@@ -104,7 +147,8 @@ modules:
       name: Link duplicates
       function: linkDuplicates
       actionVerb: UPDATE
-      description: Link every ticket of an incident to its first report as a duplicate and comment the root cause on it. Ask the user to confirm first.
+      description: Link every ticket of an incident to its first report as a duplicate
+        and comment the root cause on it. Ask the user to confirm first.
       inputs:
         incidentId:
           title: Incident id
@@ -130,6 +174,10 @@ modules:
       handler: index.inboxResolver
     - key: panelResolver
       handler: index.panelResolver
+    - key: driftListGaps
+      handler: index.driftListGaps
+    - key: driftExplainTicket
+      handler: index.driftExplainTicket
     - key: onPageChange
       handler: index.onPageChange
     - key: driftWorker
@@ -146,6 +194,8 @@ resources:
     path: src/inbox/ui/panel.jsx
   - key: drift-icons
     path: static/drift
+  - key: drift-agent-prompt
+    path: src/inbox/agent/prompt
 permissions:
   scopes:
     - read:jira-work
@@ -162,7 +212,7 @@ permissions:
     styles:
       - unsafe-inline
 app:
-  id: ari:cloud:ecosystem::app/REPLACE-AFTER-forge-register
+  id: ari:cloud:ecosystem::app/b118bbed-e43e-40b3-9bf4-9c80b468c9a2
   runtime:
     name: nodejs24.x
   compatibility:

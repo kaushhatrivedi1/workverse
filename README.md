@@ -34,12 +34,113 @@ Every decision carries a plain-English "why", shown in the UI and returned by th
 
 The Dime Building (Detroit, 1912, 23 floors, still an office tower). Its first floor and typical office floor plans are public domain on Wikimedia Commons, and the 3D model is extracted from those scans by the same code customers use for their own plans. Tickets, assets and technicians are demo data until your JSM site is connected (see SETUP.md).
 
+## Drift: is every ticket still what we agreed?
+
+Specs, meeting notes and API files say one thing; Jira tickets drift away and nobody notices until the client tests it. Drift compares them and shows the project manager each gap, with the exact words that prove it. Nothing in Jira changes until someone clicks a button.
+
+It lives in `forge-app/` next to the rest of Workverse and adds:
+
+- **Drift inbox** (project page): every gap in the project. Review one to update the ticket, post a comment or dismiss it, with the wording yours to change first.
+- **Spec check** (panel on each ticket): link a ticket to its spec section, check it, and review what is found.
+- **Page watcher**: when a linked spec, its API file or a meeting notes page in the same space changes, the tickets it affects are checked again. Typos, formatting and moved lines are ignored.
+- **Drift agent** (Rovo, read-only): ask "What don't we know yet about this sprint?"
+
+| It finds | By comparing | Using |
+| --- | --- | --- |
+| Differs from spec | ticket and linked spec section | AI |
+| Not answered | what a developer would have to ask | AI |
+| Changed in a meeting | meeting decisions and open tickets | AI |
+| Differs from API | endpoints, fields and headers in the ticket, and the API file on the spec page (OpenAPI 3, Swagger 2 or Postman, as JSON) | plain code |
+
+```mermaid
+flowchart LR
+  subgraph Confluence
+    P[Spec, meeting notes, API file]
+  end
+  subgraph Jira
+    T[Tickets]
+    I[Drift inbox and Spec check panel]
+  end
+  subgraph Forge
+    E[Page event] --> Q[Queue] --> C[Checks]
+    C --> K[(Forge storage)]
+    R[Screens' back end]
+    A[Rovo agent actions]
+  end
+  P -- edited --> E
+  P --> C
+  T --> C
+  C <--> M[AI model]
+  K --> R --> I
+  K --> A
+  I -- approve --> R -- as that person --> T
+```
+
+### Install and try it
+
+You need Node 24.22.1 or later, the Forge CLI (`npm i -g @forge/cli`) and a site with Jira and Confluence.
+
+```sh
+npm install
+cd forge-app && npm install
+npm run prepare-deploy
+forge login
+forge register          # only for your own copy of the app
+forge deploy
+forge install           # once for Jira, once for Confluence, on the same site
+```
+
+1. Create an empty Jira project and a Confluence space, then open **Drift inbox** in the project and click **Load demo data**. It adds 15 tickets, a spec with an API file, and meeting notes, with gaps planted between them.
+2. Wait for **Watched pages** to say the check is done, then review a finding.
+3. Edit the meeting notes: under Decisions, add "Customers want CSV export as well as PDF, and any portal user can export, not just admins." Two more tickets are flagged.
+
+**The AI model.** The app doesn't have a live model yet. It replays answers saved by `npm run dryrun`, so the AI checks work on the demo data and that one edit, and say so plainly on anything else. The API check and every screen work on any project.
+
+### Permissions and why
+
+| Scope | Why |
+| --- | --- |
+| `read:jira-work` | read tickets |
+| `write:jira-work` | change or comment on a ticket after someone approves it; create the demo tickets |
+| `read:page:confluence`, `read:space:confluence` | read linked specs and meeting notes, and list spaces |
+| `read:attachment:confluence` | read the API file on a spec page |
+| `read:confluence-content.summary` | hear about page and attachment changes |
+| `write:page:confluence`, `write:confluence-file` | create the demo pages and their API file |
+| `storage:app` | keep links, findings and decisions |
+| `read:jira-user` | used by the building view, not by Drift |
+
+Screens and the agent act as the person using them, so they show and change only what that person may. Background checks read as the app; a finding that quotes a page you can't open is hidden from you.
+
+**Atlassian APIs used:** Jira REST v3 (issues, bulk fetch, bulk create, comments, JQL search, create metadata), Confluence REST v2 (pages, spaces, attachments) and v1 (attachment upload and download), Forge UI Kit, storage, async events, Confluence triggers and Rovo agent actions.
+
+### Evaluation
+
+`npm run evaluate` runs the app's own code on the demo data and scores it:
+
+| | Result |
+| --- | --- |
+| Planted gaps found | 20 of 21 |
+| False alarms on correct tickets | 2, both unnecessary questions |
+| Harmless edits that raised nothing | 14 of 15 |
+
+The app never claimed a ticket contradicted something when it didn't: all three slips on correct tickets are questions nobody needed to ask. 9 of the 15 harmless edits are recognised without using AI at all.
+
+This is one run of one model (Gemini, free tier) on our own made-up project, scored from saved answers, so expect other projects and models to differ. Questions on tickets with real gaps are listed for a person to judge (4 here) and aren't counted. `npm run dryrun` and `npm run evaluate -- --ask` ask Gemini again (free key, see SETUP.md).
+
+### Known limits
+
+- API files must be JSON, attached to the spec page or pasted into a code block on it.
+- A check covers up to 20 tickets per spec section and 60 per meeting.
+- Rewording a spec line that a finding quotes makes it a new finding, so one you dismissed can come back.
+
 ## Layout
 
 - `brain/` floor plan extraction, site model, agent logic (pure JS, shared by everything). `npm test`
 - `server/` local API (no dependencies): tickets from JSM or the demo generator, AI room labels, write-back to Jira
 - `web/` React + Three.js app: 3D view and "Add a building"
 - `forge-app/` Forge app: Custom UI global page and JSM queue page, new-ticket trigger, Rovo agent with five actions
+  - `src/drift/` the Drift checks, `src/inbox/` its screens and agent, `src/demo-data/` its demo project
+- `eval/` Drift's evaluation and dry run
 - `scripts/` build the Dime site from its plans, seed JSM with tickets, sync rooms and equipment into JSM Assets
 
 ## Costs
