@@ -80,6 +80,7 @@ function SpecCity({ focus }) {
           const ev = gap?.evidence?.find(x => x.from !== 'ticket');
           // a click on a band of windows opens that gap's source; a click elsewhere on a picked ticket opens its first
           if (ev && (band >= 0 || key === sel)) open(ev.from, ev.quote, ev.url);
+          else if (!ev && band >= 0 && inForge) openLink(`/browse/${key}`); // a gap only the ticket shows: open the ticket
           setSel(key);
         }} onHover={(key, band) => { setHover(key); setHoverBand(band ?? -1); }} hoverBand={hoverBand} theme={pickTheme(themeId)} blocky={styleId === 'blocks'} onSource={openSource} />
       </Canvas>
