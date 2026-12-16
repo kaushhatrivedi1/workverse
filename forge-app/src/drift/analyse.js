@@ -100,7 +100,7 @@ export async function checkSpecSection({ page, section, first, jira, store, mode
 
 /** What to tell the reader when an AI check fails. */
 export const explain = e => (e instanceof NoRecording
-  ? 'No AI model is connected, so only unedited demo data gets the AI checks. An admin can connect Gemini by setting the GEMINI_API_KEY variable.'
+  ? 'No AI model is connected, so only unedited demo data gets the AI checks. A Jira admin can choose a provider on the Drift settings page.'
   : `The AI check didn't finish. ${e.message}`);
 
 /** Checks every spec section the ticket is linked to, together with the other tickets linked there, and the pages' API files. */
