@@ -19,6 +19,13 @@ modules:
         function: inboxResolver
       render: native
       title: Drift inbox
+  jira:adminPage:
+    - key: drift-settings
+      resource: drift-settings-ui
+      resolver:
+        function: settingsResolver
+      render: native
+      title: Drift settings
   jira:issuePanel:
     - key: drift-panel
       resource: drift-panel-ui
@@ -241,6 +248,8 @@ modules:
       handler: index.linkDuplicates
     - key: inboxResolver
       handler: index.inboxResolver
+    - key: settingsResolver
+      handler: index.settingsResolver
     - key: panelResolver
       handler: index.panelResolver
     - key: driftListGaps
@@ -269,6 +278,8 @@ resources:
     path: src/inbox/ui/index.jsx
   - key: drift-panel-ui
     path: src/inbox/ui/panel.jsx
+  - key: drift-settings-ui
+    path: src/inbox/settings/ui.jsx
   - key: drift-icons
     path: static/drift
   - key: drift-agent-prompt
