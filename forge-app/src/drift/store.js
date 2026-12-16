@@ -94,6 +94,10 @@ export function createStore(backend) {
     findingsForScope: async scope => (await values('drift:finding:')).filter(f => f.scope === scope),
     findingsForProject: projectKey => values(`drift:finding:${projectKey}-`),
 
+    // what a Jira admin saved on the settings page (never keys)
+    getConfig: () => backend.get('drift:config'),
+    setConfig: saved => backend.set('drift:config', saved),
+
     // one alignment score a day per project, for the trend line
     saveScore: (projectKey, score) => backend.set(`drift:score:${projectKey}:${score.day}`, score),
     scores: async projectKey => (await values(`drift:score:${projectKey}:`)).sort((a, b) => a.day.localeCompare(b.day)),
