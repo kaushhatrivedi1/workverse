@@ -5,6 +5,10 @@ import { Shell, Avatar } from './Shell.jsx';
 import { useCompany } from './store.js';
 import CityScene, { OUTCOME, cityLayout } from './CityScene.jsx';
 import { CITY_STEPS, Guide, GuideButton, useGuide } from './HowToRead.jsx';
+import { pickTheme } from './specThemes.jsx';
+
+// the same place as the Spec City: Tempe, Sydney, both, or the original night city
+const savedTheme = () => { try { return pickTheme(JSON.parse(localStorage.getItem('drift:city-look'))?.theme ?? 'fusion'); } catch { return pickTheme('fusion'); } };
 
 const day = 864e5;
 const fmt = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -24,6 +28,7 @@ function CityView({ focusId }) {
   const [hover, setHover] = useState(null);
   const [onlyTeam, setOnlyTeam] = useState(null);
   const [guide, openGuide, closeGuide] = useGuide('team-city');
+  const theme = useMemo(savedTheme, []);
   useEffect(() => { if (focusId) setSel(focusId); }, [focusId]);
   useEffect(() => {
     const onKey = ev => { if (ev.key === 'Escape') setSel(null); };
@@ -47,7 +52,7 @@ function CityView({ focusId }) {
   return (
     <div className="city">
       <Canvas shadows dpr={[1, 2]} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 30, position: [118, 92, 150], near: 1, far: 2000 }} onPointerMissed={() => setSel(null)}>
-        <CityScene c={c} lots={lots} districts={districts} parks={parks} t={t} sel={sel} hover={hover} onlyTeam={onlyTeam} onSelect={setSel} onHover={setHover} />
+        <CityScene c={c} lots={lots} districts={districts} parks={parks} t={t} sel={sel} hover={hover} onlyTeam={onlyTeam} onSelect={setSel} onHover={setHover} theme={theme} />
       </Canvas>
 
       <div className="city-legend">
