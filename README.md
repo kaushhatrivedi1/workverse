@@ -94,15 +94,33 @@ forge install           # once for Jira, once for Confluence, on the same site
 2. Wait for **Watched pages** to say the check is done, then review a finding.
 3. Edit the meeting notes: under Decisions, add "Customers want CSV export as well as PDF, and any portal user can export, not just admins." Two more tickets are flagged.
 
-**The AI model.** The demo data is answered from saved replies, so it is instant and repeatable. Everything else, your own specs, meeting notes and tickets, goes to Gemini once you give the app a key:
+**The AI model.** The demo project is answered from saved replies, so it is instant and repeatable. Everything else goes to the provider in Drift's settings (Jira settings → Apps → **Drift settings**), which is swappable:
+
+| Provider | Setting | Key | Notes |
+| --- | --- | --- | --- |
+| **Groq** (default) | `groq` | `GROQ_API_KEY` | What we use now, on our paid Groq plan. Default model `openai/gpt-oss-120b`. |
+| Atlassian Forge LLM | `forge` | none | Atlassian-hosted Claude models: nothing leaves Atlassian, keeps "Runs on Atlassian" possible, billed per use. Add the `llm` module (below). |
+| Google Gemini | `gemini` | `GEMINI_API_KEY` | Free tier available; on it Google may use what it receives, so use a paid key for customer data. |
+| None | `none` | none | Demo answers only. |
 
 ```sh
-forge variables set --encrypt GEMINI_API_KEY <your key from aistudio.google.com>
-forge variables set GEMINI_MODEL gemini-4-hydrogen   # optional, this is the default
+forge variables set --encrypt GROQ_API_KEY <your key>      # keys are encrypted variables, never in code or settings
+forge variables set DRIFT_AI_PROVIDER groq                 # optional: groq | forge | gemini | none
+forge variables set DRIFT_AI_MODEL openai/gpt-oss-120b     # optional
 forge deploy
 ```
 
-Without a key the AI checks run only on the demo data and say so plainly elsewhere; the API check, the meeting watcher's code checks and every screen work on any project. With a key, page text is sent to Google (`generativelanguage.googleapis.com`, declared in the manifest), so the app no longer qualifies for "Runs on Atlassian". On Gemini's free tier Google may use what it receives to improve its products: use a paid key for real customer data.
+**Switching to Atlassian's AI.** Add this to `manifest.yml`, deploy (it is a major version, so sites approve it), then pick "Atlassian (Forge LLM)" on the settings page:
+
+```yaml
+modules:
+  llm:
+    - key: drift-llm
+      model:
+        - claude
+```
+
+Settings are layered: defaults in `forge-app/src/drift/config.js`, then Forge variables, then the settings page. The page also sets how sure a finding must be to show, what counts as a drifting ticket, the hourly rate and the late-fix factor. An outside provider sends page and ticket text to it (`api.groq.com` or `generativelanguage.googleapis.com`, both declared in the manifest), so with those the app can't qualify for "Runs on Atlassian".
 
 ### Permissions and why
 
@@ -116,7 +134,7 @@ Without a key the AI checks run only on the demo data and say so plainly elsewhe
 | `write:page:confluence`, `write:confluence-file` | create the demo pages and their API file |
 | `storage:app` | keep links, findings and decisions |
 | `read:jira-user` | used by the building view, not by Drift |
-| egress `generativelanguage.googleapis.com` | the AI checks, only when `GEMINI_API_KEY` is set |
+| egress `api.groq.com`, `generativelanguage.googleapis.com` | the AI checks, only for the provider chosen in settings and only when its key is set |
 
 Screens and the agent act as the person using them, so they show and change only what that person may. Background checks read as the app; a finding that quotes a page you can't open is hidden from you.
 
