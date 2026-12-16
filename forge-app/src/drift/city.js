@@ -28,7 +28,9 @@ export function cityData({ links, findings, tickets }) {
     })).sort((a, b) => SEVERITY[b.type] - SEVERITY[a.type]);
     const worst = gaps.filter(g => g.confidence !== 'low').reduce((m, g) => Math.max(m, SEVERITY[g.type]), 0);
     const t = tickets.get(key) ?? {};
-    return { key, summary: t.summary ?? key, done: Boolean(t.done), size: Math.min(12, Math.max(3, Math.round((t.summary?.length ?? 30) / 8))), state: worst >= 3 ? 'contradicts' : worst ? 'question' : 'aligned', gaps, hours: gaps.reduce((s, g) => s + g.hours, 0) };
+    const link = links.find(l => l.issueKey === key);
+    const spec = link?.pageUrl ? { title: link.heading ? `${link.pageTitle} · ${link.heading}` : link.pageTitle, url: link.pageUrl } : null;
+    return { key, spec, summary: t.summary ?? key, done: Boolean(t.done), size: Math.min(12, Math.max(3, Math.round((t.summary?.length ?? 30) / 8))), state: worst >= 3 ? 'contradicts' : worst ? 'question' : 'aligned', gaps, hours: gaps.reduce((s, g) => s + g.hours, 0) };
   };
   const num = k => Number(k.split('-').pop());
   const sections = [...bySection].map(([name, keys]) => ({ name, tickets: [...keys].sort((a, b) => num(a) - num(b)).map(building) }));

@@ -582,3 +582,5 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .seg button.on { background: rgba(76, 155, 255, 0.18); color: #e8eef6; box-shadow: inset 0 0 0 1px rgba(76, 155, 255, 0.5); }
 .spec-tip .tip-gap { color: #eef3f8; font-size: 12px; }
 .spec-tip em { font-style: normal; color: var(--dim); font-size: 11px; }
+
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
