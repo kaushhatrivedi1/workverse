@@ -3,17 +3,37 @@ import api, { fetch } from '@forge/api';
 import { confluenceClient } from '../drift/clients/confluence.js';
 import { jiraClient } from '../drift/clients/jira.js';
 import { kvsBackend } from '../drift/kvs-backend.js';
-import { firstAnswer } from '../drift/llm/chain.js';
-import { DEFAULT_MODEL, geminiModel } from '../drift/llm/gemini.js';
+import { resolveConfig } from '../drift/config.js';
+import { pickModel } from '../drift/llm/pick.js';
 import { recordedModel } from '../drift/llm/recorded.js';
 import recordings from '../drift/llm/recordings.js';
 import { createStore } from '../drift/store.js';
 
 export const store = createStore(kvsBackend);
-// The demo's saved answers first, then Gemini for everything else. Without a key, only the demo data gets AI checks.
-const key = process.env.GEMINI_API_KEY;
-export const liveModel = Boolean(key);
-export const model = firstAnswer(recordedModel(recordings), key ? geminiModel({ apiKey: key, model: process.env.GEMINI_MODEL || DEFAULT_MODEL, fetch }) : null);
+// Drift's settings: defaults, then Forge variables, then what an admin saved. Read again at most once a minute.
+const CONFIG_KEY = 'drift:config';
+let cached = null;
+export async function config({ fresh = false } = {}) {
+  if (!fresh && cached && Date.now() - cached.at < 60_000) return cached.value;
+  const value = resolveConfig({ env: process.env, saved: (await store.getConfig?.()) ?? {} });
+  cached = { at: Date.now(), value };
+  return value;
+}
+export async function saveConfig(saved) { await store.setConfig(saved); return config({ fresh: true }); }
+
+// Atlassian's AI is loaded only when it is the chosen provider
+let forgeChat;
+const chat = async request => { forgeChat ??= (await import('@forge/llm')).chat; return forgeChat(request); };
+
+/**
+ * The model for AI checks. The demo's saved answers come first; the provider in the config answers everything else
+ * (Groq by default: see config.js for why, and how to switch to Atlassian's AI).
+ */
+export async function modelStatus() {
+  const c = await config();
+  return pickModel({ config: c, env: process.env, saved: recordedModel(recordings), fetch, chat: c.ai.provider === 'forge' ? chat : undefined });
+}
+export const model = async request => (await modelStatus()).model(request);
 
 // For the screens: calls run as the person using the app, so Jira and Confluence apply that person's own permissions.
 export const jira = () => jiraClient((path, init) => api.asUser().requestJira(path, init));
