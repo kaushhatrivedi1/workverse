@@ -32,6 +32,13 @@ modules:
       function: onTicket
       events:
         - avi:jira:created:issue
+    - key: drift-on-ticket
+      function: onTicketChange
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
     - key: drift-on-page
       function: onPageChange
       events:
@@ -240,6 +247,8 @@ modules:
       handler: index.driftListGaps
     - key: driftWhatsNew
       handler: index.driftWhatsNew
+    - key: onTicketChange
+      handler: index.onTicketChange
     - key: driftApproveGap
       handler: index.driftApproveGap
     - key: driftDismissGap
