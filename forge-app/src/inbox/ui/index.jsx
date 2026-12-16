@@ -33,6 +33,7 @@ function App() {
       <Alignment score={data.score} trend={data.trend} />
       <Problems pages={data.pages} />
       {(loaded || data.pages.length > 0) && <Findings data={data} refresh={refresh} />}
+      {(data.client?.page || data.client?.toAsk > 0) && <Client client={data.client} refresh={refresh} />}
       {data.decided.length > 0 && <Decided decided={data.decided} refresh={refresh} />}
       {data.pages.length > 0 && <Pages pages={data.pages} onPages={pages => onLoad({ pages })} />}
       {loaded ? <DemoLoaded demo={data.demo} onLoad={onLoad} /> : <DemoLoader demo={data.demo} onLoad={onLoad} />}
@@ -176,7 +177,7 @@ function Findings({ data, refresh }) {
             rows={rows.map(f => ({
               key: f.id,
               cells: [
-                { key: 'key', content: <Stack><TicketLink issueKey={f.issueKey} />{f.done && <Lozenge appearance="success">Finished</Lozenge>}</Stack> },
+                { key: 'key', content: <Stack><TicketLink issueKey={f.issueKey} />{f.done && <Lozenge appearance="success">Finished</Lozenge>}{f.answered && <Lozenge appearance="new">Client answered</Lozenge>}</Stack> },
                 { key: 'type', content: <Lozenge appearance={TYPES[f.type][1]}>{TYPES[f.type][0]}</Lozenge> },
                 { key: 'summary', content: f.summary },
                 { key: 'sure', content: CONFIDENCE[f.confidence].split(' ')[0] },
@@ -208,6 +209,38 @@ function Savings({ open, decided }) {
       </Text>
       <Text>Estimate: a requirement fixed at acceptance costs at least {ahead.lateFactor} times as much as one fixed now. Hours at {money(ahead.rate)} each; unsure findings count for less.</Text>
     </SectionMessage>
+  );
+}
+
+// Open questions go to a Confluence page the client edits. Their answers come back here, and the PM approves them.
+function Client({ client, refresh }) {
+  const [busy, setBusy] = useState(null);
+  const [note, setNote] = useState(null);
+  const run = async (name, done) => {
+    setBusy(name); setNote(null);
+    try {
+      const r = await invoke(name);
+      if (r.error) setNote({ appearance: 'error', text: r.error }); else { done?.(r); await refresh(); }
+    } catch (e) { setNote({ appearance: 'error', text: errorText(e) }); }
+    setBusy(null);
+  };
+  const { page, toAsk } = client;
+  return (
+    <Stack space="space.100">
+      <Heading size="medium">Questions for the client</Heading>
+      <Text>Send the open questions to a Confluence page the client can answer. Their answers appear on the findings here, ready for you to approve.</Text>
+      {note && <SectionMessage appearance={note.appearance}><Text>{note.text}</Text></SectionMessage>}
+      {page && (
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Link href={page.url} openNewTab>{page.title}</Link>
+          <Lozenge appearance={page.answered === page.asked ? 'success' : page.answered ? 'inprogress' : 'default'}>{`${page.answered} of ${page.asked} answered`}</Lozenge>
+        </Inline>
+      )}
+      <Inline space="space.100">
+        {toAsk > 0 && <LoadingButton appearance={page ? 'default' : 'primary'} isLoading={busy === 'sendQuestions'} isDisabled={Boolean(busy)} onClick={() => run('sendQuestions')}>{`${page ? 'Send a new page with' : 'Send'} ${toAsk} ${toAsk === 1 ? 'question' : 'questions'}`}</LoadingButton>}
+        {page && <LoadingButton isLoading={busy === 'readAnswers'} isDisabled={Boolean(busy)} onClick={() => run('readAnswers', r => setNote({ appearance: 'success', text: r.changed ? `${r.changed} new ${r.changed === 1 ? 'answer' : 'answers'}.` : 'No new answers yet.' }))}>Check for answers</LoadingButton>}
+      </Inline>
+    </Stack>
   );
 }
 
