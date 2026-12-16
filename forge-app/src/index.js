@@ -168,7 +168,8 @@ export async function linkDuplicates({ incidentId }) {
   return linkIncident(i, site.technicians.find(t => t.id === i.routing?.techId)?.name);
 }
 
-// ---- Drift app: PM inbox page, issue panel and Confluence watcher ----
+// ---- Drift app: PM inbox page, issue panel, Confluence watcher and Rovo agent ----
 export { inboxResolver } from './inbox/resolver.js';
 export { panelResolver } from './inbox/panel-resolver.js';
 export { driftWorker, onPageChange } from './inbox/watcher.js';
+export { driftExplainTicket, driftListGaps } from './inbox/agent/actions.js';

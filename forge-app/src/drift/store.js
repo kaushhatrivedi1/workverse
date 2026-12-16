@@ -1,9 +1,11 @@
 // Everything the drift app remembers. The backend is injected so tests run without Forge:
-//   { get(key), set(key, value), delete(key), list(prefix) -> [{ key, value }] }
+//   { get(key), set(key, value), delete(key), list(prefix) -> [{ key, value }], setIfEmpty(key, value) }
 // Keys start with "drift:" to stay clear of the 3D app's keys in the same store.
+import { randomUUID } from 'node:crypto';
 import { STATUSES } from './model.js';
 
-const PAGE_KINDS = ['line', 'decision', 'contract'];
+const PAGE_KINDS = ['line', 'decision'];
+export const STALE = 60 * 1000; // a decision that has taken this long isn't coming back: screens stop waiting after 25 seconds
 
 export function createStore(backend) {
   const linkKey = l => `drift:link:${l.issueKey}:${l.pageId}:${l.sectionId ?? ''}`;
@@ -51,25 +53,25 @@ export function createStore(backend) {
       await Promise.all(stale.map(({ key }) => backend.delete(key)));
       return Promise.all(findings.map(f => this.upsertFinding(f)));
     },
-    async setFindingStatus(issueKey, id, status) {
-      if (!STATUSES.includes(status)) throw new Error(`Unknown status "${status}"`);
-      const key = findingKey(issueKey, id);
+    /** Runs one decision at a time per finding, so two people clicking at once can't both write. Null when someone else is at it. */
+    async whileClaimed(issueKey, id, fn) {
+      const key = `drift:claim:${issueKey}:${id}`;
+      const token = randomUUID();
       const old = await backend.get(key);
-      if (!old) throw new Error(`No finding ${id} on ${issueKey}`);
-      const next = { ...old, status };
-      await backend.set(key, next);
-      return next;
+      if (old && Date.now() - old.at > STALE) await backend.delete(key); // its owner never finished
+      await backend.setIfEmpty(key, { token, at: Date.now() });
+      if ((await backend.get(key))?.token !== token) return null;
+      try { return await fn(); } finally { await backend.delete(key); }
     },
-    /** Records a PM's decision. Only an open finding can be decided, so a second click can't write to Jira twice. */
-    async decideFinding(issueKey, id, decision) {
-      const key = findingKey(issueKey, id);
-      const old = await backend.get(key);
+    getFinding: (issueKey, id) => backend.get(findingKey(issueKey, id)),
+    /** Records what the PM decided. Opening it again forgets the decision. */
+    async decideFinding(issueKey, id, status, decision) {
+      if (!STATUSES.includes(status)) throw new Error(`Unknown status "${status}"`);
+      const old = await backend.get(findingKey(issueKey, id));
       if (!old) throw new Error(`No finding ${id} on ${issueKey}`);
-      if (old.status !== 'open') throw new Error(`This finding was already ${old.status}.`);
-      if (!['approved', 'dismissed'].includes(decision.status)) throw new Error(`Unknown decision "${decision.status}"`);
-      const { status, ...rest } = decision;
-      const next = { ...old, status, decision: rest };
-      await backend.set(key, next);
+      const { decision: _, ...finding } = old;
+      const next = { ...finding, status, ...(status !== 'open' && decision ? { decision } : {}) };
+      await backend.set(findingKey(issueKey, id), next);
       return next;
     },
     findingsForIssue: issueKey => values(`drift:finding:${issueKey}:`),
