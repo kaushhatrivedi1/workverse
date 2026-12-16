@@ -37,3 +37,34 @@ test('saved answers win; the live model gets only what was never saved', async (
   assert.equal(await model({ ...ask, user: 'Ticket: edited' }), 'live');
   await assert.rejects(firstAnswer(recordedModel({}), null)(ask), NoRecording);
 });
+
+test('Groq gets a bearer key and a schema, and falls back to JSON mode when schemas are refused', async () => {
+  const { groqModel } = await import('./groq.js');
+  const bodies = [];
+  const model = groqModel({ apiKey: 'g', model: 'm', fetch: async (url, init) => {
+    bodies.push({ url, init, body: JSON.parse(init.body) });
+    return bodies.length === 1 ? reply(400, { error: { message: 'response_format json_schema is not supported' } }) : reply(200, { choices: [{ message: { content: '{"a":1}' } }] });
+  } });
+  assert.equal(await model(ask), '{"a":1}');
+  assert.match(bodies[0].url, /api\.groq\.com\/openai\/v1\/chat\/completions$/);
+  assert.equal(bodies[0].init.headers.authorization, 'Bearer g');
+  assert.equal(bodies[0].body.response_format.type, 'json_schema');
+  assert.equal(bodies[1].body.response_format.type, 'json_object');
+  assert.match(bodies[1].body.messages[0].content, /JSON Schema/);
+});
+
+test('Forge LLM: text parts are joined and a code fence is removed', async () => {
+  const { forgeModel } = await import('./forge.js');
+  const chat = async req => { assert.equal(req.model, 'claude-haiku-5-5'); return { choices: [{ message: { content: [{ type: 'text', text: '```json\n{"a":' }, { type: 'text', text: '1}\n```' }] } }] }; };
+  assert.equal(await forgeModel({ chat, model: 'claude-haiku-5-5' })(ask), '{"a":1}');
+});
+
+test('the picker uses the configured provider, and says what is missing', async () => {
+  const { pickModel } = await import('./pick.js');
+  const { resolveConfig } = await import('../config.js');
+  const saved = recordedModel({});
+  assert.equal(pickModel({ config: resolveConfig(), env: { GROQ_API_KEY: 'k' }, saved }).live, true);
+  assert.match(pickModel({ config: resolveConfig(), env: {}, saved }).problem, /GROQ_API_KEY/);
+  assert.equal(pickModel({ config: resolveConfig({ saved: { ai: { provider: 'forge' } } }), env: {}, saved, chat: async () => ({}) }).live, true);
+  assert.equal(pickModel({ config: resolveConfig({ saved: { ai: { provider: 'none' } } }), env: {}, saved }).live, false);
+});
