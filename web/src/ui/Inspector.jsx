@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { CATEGORY_ICON, ago, clock } from '../model.js';
 import { api } from '../api.js';
+import JiraPreview from './JiraPreview.jsx';
 
 export default function Inspector({ site, ix, analysis, state, time, selection, onSelect, onClose, onScans }) {
   if (!selection) return null;
@@ -30,16 +31,11 @@ function TicketRow({ t, time, onSelect, tag }) {
 function IncidentView({ ix, analysis, id, time, onSelect, source }) {
   const inc = analysis.incidents.find(i => i.id === id);
   const [applied, setApplied] = useState(null);
+  const [previewing, setPreviewing] = useState(false);
   if (!inc) return null;
   const asset = inc.rootCause && ix.assets.get(inc.rootCause.assetId);
   const tech = inc.routing?.techId && ix.techs.get(inc.routing.techId);
   const repeat = asset && ix.repeatAssets.get(asset.id);
-  // demo tickets live only in this browser: show exactly what would be written instead of writing it
-  const preview = () => {
-    const keys = inc.tickets;
-    const main = keys[0];
-    setApplied(`Demo preview: would link ${Math.max(0, keys.length - 1)} duplicates to ${main}${tech ? `, comment with the root cause, and assign it to ${tech.name}` : ' and comment with the root cause'}. Nothing was written.`);
-  };
   const apply = () => api.apply({ incident: inc, techName: tech?.name }).then(r => setApplied(`Linked ${r.linked} duplicates to ${r.commentedOn}${r.assigned ? `, assigned to ${r.assigned}` : ''}`)).catch(e => setApplied(e.message));
   return (
     <>
@@ -73,10 +69,12 @@ function IncidentView({ ix, analysis, id, time, onSelect, source }) {
       <div className="actions">
         {source === 'jsm'
           ? <button className="btn" onClick={apply}>Link duplicates and assign in Jira</button>
-          : <button className="btn" onClick={preview}>Preview the Jira changes</button>}
-        {source !== 'jsm' && !applied && <span className="muted">These are demo tickets, so nothing is written. Inside Jira, this button links the real tickets and assigns them.</span>}
+          : <button className="btn" onClick={() => setPreviewing(true)}>{applied ? 'See the Jira changes again' : 'Preview the Jira changes'}</button>}
+        {source !== 'jsm' && !applied && <span className="muted">Demo tickets: see exactly what changes in Jira, and try it here.</span>}
         {applied && <span className="muted">{applied}</span>}
       </div>
+      {previewing && <JiraPreview incident={inc} ix={ix} techName={tech?.name} onClose={() => setPreviewing(false)}
+        onApply={() => setApplied(`Done in the demo: ${inc.duplicates.length} duplicates linked to ${inc.primary}, comment posted${tech ? `, assigned to ${tech.name}` : ''}.`)} />}
     </>
   );
 }
