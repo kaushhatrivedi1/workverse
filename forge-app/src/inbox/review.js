@@ -12,7 +12,7 @@ export async function reviewable(findings) {
   const shown = findings.filter(f => ticketOf.has(f.issueKey) && (!pageOf(f) || can.has(pageOf(f))));
   const row = f => {
     const t = ticketOf.get(f.issueKey);
-    return { id: f.id, type: f.type, issueKey: f.issueKey, summary: f.summary, confidence: f.confidence, ticket: t.summary, status: t.status, done: t.done };
+    return { id: f.id, type: f.type, issueKey: f.issueKey, summary: f.summary, confidence: f.confidence, ticket: t.summary, status: t.status, done: t.done, answered: Boolean(f.answer) };
   };
   return {
     open: shown.filter(f => f.status === 'open').map(row),
