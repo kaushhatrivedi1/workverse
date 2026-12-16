@@ -171,5 +171,5 @@ export async function linkDuplicates({ incidentId }) {
 // ---- Drift app: PM inbox page, issue panel, Confluence watcher and Rovo agent ----
 export { inboxResolver } from './inbox/resolver.js';
 export { panelResolver } from './inbox/panel-resolver.js';
-export { driftWorker, onPageChange } from './inbox/watcher.js';
+export { driftWorker, onPageChange, onTicketChange } from './inbox/watcher.js';
 export { driftApproveGap, driftDismissGap, driftExplainTicket, driftListGaps, driftWhatsNew } from './inbox/agent/actions.js';
