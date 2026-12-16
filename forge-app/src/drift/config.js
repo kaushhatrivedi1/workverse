@@ -2,7 +2,8 @@
 //   1. DEFAULTS below
 //   2. Forge environment variables (set with `forge variables set`), for whoever deploys the app
 //   3. what a Jira admin saves on the Drift settings page (stored in the app's own storage)
-// API keys only ever come from encrypted environment variables. They are never stored or shown on the settings page.
+// API keys: a Jira admin links their own on the settings page (kept in Forge's encrypted secret storage, never shown
+// again; see llm/keys.js), and that key wins. Otherwise the encrypted variable named in keyVar below is used.
 //
 // AI provider: Groq is the default for now because Atlassian's Forge LLM is billed per use and this project has a
 // Groq subscription. To switch to Atlassian's hosted models, set the provider to "forge" (settings page, or
@@ -11,6 +12,8 @@
 export const PROVIDERS = {
   groq: { label: 'Groq', model: 'openai/gpt-oss-120b', keyVar: 'GROQ_API_KEY' },
   gemini: { label: 'Google Gemini', model: 'gemini-4-hydrogen', keyVar: 'GEMINI_API_KEY' },
+  // one key for models from many companies, some free; free models can keep prompts, so use them on test data only
+  openrouter: { label: 'OpenRouter (many models, some free)', model: 'nvidia/nemotron-3.5-super-vl:free', keyVar: 'OPENROUTER_API_KEY' },
   forge: { label: 'Atlassian (Forge LLM)', model: 'claude-haiku-5-5', keyVar: null },
   none: { label: 'No live model (demo answers only)', model: '', keyVar: null },
 };

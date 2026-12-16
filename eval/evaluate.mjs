@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import demoAnswers from '../forge-app/src/drift/llm/recordings.js';
 import { NoRecording, recordedModel } from '../forge-app/src/drift/llm/recorded.js';
 import { expected } from '../forge-app/src/demo-data/scenario.js';
-import { geminiKey, savingModel } from './answers.mjs';
+import { savingModel } from './answers.mjs';
 import { demoSite } from './demo-site.mjs';
-import { geminiModel, geminiName } from './gemini.mjs';
+import { liveModel, liveName } from './live.mjs';
 import { harmless } from './harmless.mjs';
 import { split } from './score.mjs';
 
@@ -17,7 +17,7 @@ const file = new URL('harmless-answers.json', import.meta.url);
 const extra = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : {};
 const saved = { ...demoAnswers, ...extra };
 const asking = process.argv.includes('--ask');
-const run = savingModel({ saved, ask: asking ? geminiModel(geminiKey()) : recordedModel(saved) });
+const run = savingModel({ saved, ask: asking ? liveModel() : recordedModel(saved) });
 
 async function loaded() {
   const site = await demoSite({ model: run.model });
@@ -68,7 +68,7 @@ try {
   }
   console.log(`\nResult: caught ${sum('caught')} of ${sum('caught') + sum('missed')} planted gaps, ${sum('wrong')} false alarms on correct tickets.`);
   console.log(`        ${harmless.length - noisy} of ${harmless.length} harmless edits stayed quiet.`);
-  console.log(asking ? `        ${run.calls} new calls to ${geminiName}.` : '        Scored from saved answers.');
+  console.log(asking ? `        ${run.calls} new calls to ${liveName}.` : '        Scored from saved answers.');
 } catch (e) {
   console.error(e instanceof NoRecording ? 'Some answers are missing. Run `npm run dryrun`, then `npm run evaluate -- --ask`.' : `\nStopped: ${e.message}`);
   process.exitCode = 1;
