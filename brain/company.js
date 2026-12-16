@@ -119,7 +119,7 @@ export function demoCompany() {
       start: iso(s), due: iso(due), end: inProgress ? null : iso(Math.min(finished, end)),
       outcome: abandoned ? 'abandoned' : inProgress ? 'in-progress' : late ? 'late' : 'on-time',
       stories, done, points,
-      github: { repo: T.repo, issue: gh, title: `Release branch for ${key} ${title}`, url: `https://github.com/${T.repo}/issues/${gh}` },
+      github: { repo: T.repo, issue: gh, title: `Release branch for ${key} ${title}`, url: null }, // a made-up company: no real repository to link to
       branch: `release/${key.toLowerCase()}-${slug(title)}`,
       prs: 3 + Math.floor(r() * 12),
       confluence: { space: T.name.toUpperCase().slice(0, 4), title: `${title}: technical spec`, headings },

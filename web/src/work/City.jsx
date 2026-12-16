@@ -138,7 +138,7 @@ function FeatureCard({ c, e, onClose }) {
       <div className="f-block"><span className="lbl">Point of contact</span><div className="row"><Avatar name={poc.name} team={team} size={30} /><div><b>{poc.name}</b><div className="muted small">{poc.role}{!poc.active ? ' · has left' : ''}</div></div></div></div>
       <div className="f-block"><span className="lbl">Team on it</span><div className="row wrap">{members.map(m => <span key={m.id} className="person-chip"><Avatar name={m.name} team={team} size={20} />{m.name}</span>)}</div></div>
       <div className="f-block"><span className="lbl">GitHub</span>
-        {e.github.url ? <a className="mono" href={e.github.url} target="_blank" rel="noreferrer">{e.github.repo}#{e.github.issue}</a> : <span className="muted">Created on approve</span>}
+        {e.github.url ? <a className="mono" href={e.github.url} target="_blank" rel="noreferrer">{e.github.repo}#{e.github.issue}</a> : e.github.issue ? <span className="mono" title="Demo company: not a real repository">{e.github.repo}#{e.github.issue}</span> : <span className="muted">Created on approve</span>}
         <div className="muted small">{e.github.title}</div>
         <div className="branch mono">{e.branch}</div>
       </div>
