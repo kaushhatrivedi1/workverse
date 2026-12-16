@@ -21,7 +21,13 @@ export async function specCity({ projectKey } = {}) {
     const seen = new Set(issues.map(i => i.key));
     const visible = { links: mine.filter(l => seen.has(l.issueKey)), findings: findings.filter(f => seen.has(f.issueKey)) };
     const after = { ...cityData({ ...visible, tickets: new Map(issues.map(i => [i.key, { summary: i.summary, done: i.done }])) }), score: alignment(visible, cfg.score.countFrom), savings: savings(visible.findings.filter(f => f.status === 'open'), cfg.cost) };
-    return { project, projects: [...counts.keys()], after };
+    // the page each kind of source lives on, so the landmarks open the real Confluence page or API file
+    const pages = {};
+    for (const f of visible.findings) for (const e of f.evidence) {
+      const kind = e.from === 'contract' ? 'contract' : e.from === 'live' ? 'meeting' : e.from;
+      if (kind !== 'ticket' && e.sourceUrl && !pages[kind]) pages[kind] = e.sourceUrl.split('#')[0];
+    }
+    return { project, projects: [...counts.keys()], after, links: pages, look: cfg.city };
   } catch (e) {
     if (needsAccess(e)) throw e;
     throw new Error(e.message);

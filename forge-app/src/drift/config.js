@@ -16,6 +16,9 @@ export const PROVIDERS = {
 };
 
 export const CONFIDENCE = ['low', 'medium', 'high'];
+// how the Spec City looks: a place and a way of building it. Anyone can change it for themselves on the page.
+export const CITY_THEMES = ['fusion', 'us', 'au', 'night'];
+export const CITY_STYLES = ['real', 'blocks'];
 
 export const DEFAULTS = Object.freeze({
   ai: { provider: 'groq', model: '' }, // empty model means the provider's default above
@@ -25,6 +28,7 @@ export const DEFAULTS = Object.freeze({
   score: {
     countFrom: 'medium', // a gap at or above this confidence makes a ticket "drifting"
   },
+  city: { theme: 'fusion', style: 'real' }, // Tempe × Sydney, realistic
   cost: {
     lateFactor: 8, // a requirement fixed at acceptance costs at least 8x one fixed before the sprint (8-20x in studies)
     hourlyRate: 100, // US dollars, a blended team rate
@@ -47,11 +51,12 @@ export function fromEnv(env = {}) {
 
 /** Keeps only valid values from what an admin saved, so a bad value falls back to the default instead of breaking checks. */
 export function validate(input = {}) {
-  const ai = input.ai ?? {}, cost = input.cost ?? {}, findings = input.findings ?? {}, score = input.score ?? {};
+  const ai = input.ai ?? {}, cost = input.cost ?? {}, findings = input.findings ?? {}, score = input.score ?? {}, city = input.city ?? {};
   return {
     ai: clean({ provider: pick(ai.provider, Object.keys(PROVIDERS)), model: typeof ai.model === 'string' && /^[\w./:-]{0,80}$/.test(ai.model) ? ai.model : undefined }),
     findings: clean({ minConfidence: pick(findings.minConfidence, CONFIDENCE) }),
     score: clean({ countFrom: pick(score.countFrom, CONFIDENCE) }),
+    city: clean({ theme: pick(city.theme, CITY_THEMES), style: pick(city.style, CITY_STYLES) }),
     cost: clean({ lateFactor: num(cost.lateFactor, 1, 100), hourlyRate: num(cost.hourlyRate, 1, 10000) }),
   };
 }
