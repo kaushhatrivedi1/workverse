@@ -16,6 +16,7 @@ export const api = FORGE ? {
   planImage: (site, key) => invoke('planImage', { site, key }),
   uploadScan: () => Promise.reject(new Error('Attach scans in the web app; they sync to Jira on the next build')),
   placeScan: () => Promise.reject(new Error('Not available inside Jira yet')),
+  driftCity: projectKey => invoke('driftCity', { projectKey }),
 } : {
   health: () => fetch('/api/health').then(j),
   sites: () => fetch('/api/sites').then(j),
@@ -26,6 +27,7 @@ export const api = FORGE ? {
   apply: body => post('/api/jsm/apply', body),
   planImage: async () => null,
   uploadScan: (site, room, file) => fetch(`/api/scan?site=${site}&room=${encodeURIComponent(room)}&ext=${file.name.split('.').pop()}&name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }).then(j),
+  driftCity: () => fetch('/drift-city.json').then(j),
   placeScan: (site, room, patch) => fetch(`/api/scan?site=${site}&room=${encodeURIComponent(room)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) }).then(j),
 };
 

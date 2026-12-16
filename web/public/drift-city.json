@@ -1,0 +1,923 @@
+{
+ "project": "ACME",
+ "note": "Demo project, checked by the Drift app with saved model answers.",
+ "before": {
+  "sections": [
+   {
+    "name": "Invoice export",
+    "tickets": [
+     {
+      "key": "ACME-1",
+      "summary": "Add export button to the invoices page",
+      "done": false,
+      "size": 5,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "9c289d88d1416756",
+        "type": "spec_mismatch",
+        "summary": "The spec requires invoices to be exported as a PDF, but this ticket only states that clicking Export downloads the invoice without specifying the file format.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Customers can export an invoice as a PDF.",
+        "source": "https://demo.invalid/wiki/1#Invoice-export"
+       },
+       {
+        "id": "6f95207e761b88c4",
+        "type": "spec_mismatch",
+        "summary": "The spec requires GST to appear on its own line separate from the total, which is not mentioned in any ticket.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "GST appears on its own line, separate from the total.",
+        "source": "https://demo.invalid/wiki/1#Invoice-export"
+       }
+      ],
+      "hours": 14
+     },
+     {
+      "key": "ACME-2",
+      "summary": "Restrict invoice export to account admins",
+      "done": false,
+      "size": 5,
+      "state": "aligned",
+      "gaps": [],
+      "hours": 0
+     }
+    ]
+   },
+   {
+    "name": "Invoice list",
+    "tickets": [
+     {
+      "key": "ACME-3",
+      "summary": "Load invoices from the Billing API",
+      "done": false,
+      "size": 4,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "62d1edf22170337b",
+        "type": "contract_mismatch",
+        "summary": "GET /customers/{id}/invoices needs the header X-Tenant-Id, and this ticket doesn't mention it.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "GET /customers/{id}/invoices requires the header X-Tenant-Id",
+        "source": "https://demo.invalid/wiki/1"
+       },
+       {
+        "id": "b977b0504ed0785b",
+        "type": "contract_mismatch",
+        "summary": "The API returns id, not invoiceId.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
+        "source": "https://demo.invalid/wiki/1"
+       },
+       {
+        "id": "d7392740fe70c5ce",
+        "type": "contract_mismatch",
+        "summary": "The API returns totalCents, not total.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
+        "source": "https://demo.invalid/wiki/1"
+       }
+      ],
+      "hours": 21
+     },
+     {
+      "key": "ACME-5",
+      "summary": "Add paging to the invoice list",
+      "done": false,
+      "size": 4,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "6f4f7819780aa56f",
+        "type": "spec_mismatch",
+        "summary": "The spec asks for 25 invoices per page, while this ticket specifies 50 invoices per page.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "The list shows 25 invoices per page.",
+        "source": "https://demo.invalid/wiki/1#Invoice-list"
+       }
+      ],
+      "hours": 7
+     },
+     {
+      "key": "ACME-15",
+      "summary": "Highlight overdue invoices",
+      "done": false,
+      "size": 3,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "da035f95fc0f0df4",
+        "type": "spec_mismatch",
+        "summary": "The spec requires invoices to be ordered newest first, while this ticket puts overdue invoices at the top of the list.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Customers see invoices from the last 24 months, newest first.",
+        "source": "https://demo.invalid/wiki/1#Invoice-list"
+       },
+       {
+        "id": "79ad098b68a51853",
+        "type": "unknown",
+        "summary": "The sort order for multiple overdue invoices at the top of the list is not defined.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Overdue invoices appear in red at the top of the list."
+       }
+      ],
+      "hours": 10.5
+     }
+    ]
+   },
+   {
+    "name": "Online payment",
+    "tickets": [
+     {
+      "key": "ACME-4",
+      "summary": "Pay an invoice by card",
+      "done": false,
+      "size": 3,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "d1a520dd0a420225",
+        "type": "spec_mismatch",
+        "summary": "The spec requires displaying a 1.1% surcharge before confirmation, but this ticket does not mention showing any surcharge.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Card payments show the 1.1% surcharge before the customer confirms.",
+        "source": "https://demo.invalid/wiki/1#Online-payment"
+       },
+       {
+        "id": "af5534d70bed7f63",
+        "type": "contract_mismatch",
+        "summary": "POST /payments needs the headers X-Tenant-Id and Idempotency-Key, and this ticket doesn't mention them.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "POST /payments requires the headers X-Tenant-Id, Idempotency-Key",
+        "source": "https://demo.invalid/wiki/1"
+       },
+       {
+        "id": "1719d91ec6abfc06",
+        "type": "contract_mismatch",
+        "summary": "The API accepts amountCents, not amount.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "POST /payments accepts invoiceId, amountCents, method",
+        "source": "https://demo.invalid/wiki/1"
+       },
+       {
+        "id": "92628e908ce17ee2",
+        "type": "unknown",
+        "summary": "The required details for the payment receipt are not specified.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Show a receipt when the payment is accepted."
+       }
+      ],
+      "hours": 24.5
+     },
+     {
+      "key": "ACME-13",
+      "summary": "Pay an invoice with PayTo",
+      "done": false,
+      "size": 3,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "c1f5f7b4ee033b56",
+        "type": "spec_mismatch",
+        "summary": "The spec requires invoices to be paid in full with no part payments, but this ticket allows customers to pay part of an invoice.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Customers must pay an invoice in full. Part payments are not accepted.",
+        "source": "https://demo.invalid/wiki/1#Online-payment"
+       },
+       {
+        "id": "fa0218a036e61c52",
+        "type": "meeting_change",
+        "summary": "PayTo support has been deferred to the second release instead of being included in the first release.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "PayTo moves to the second release. The first release takes cards only.",
+        "source": "https://demo.invalid/wiki/2"
+       }
+      ],
+      "hours": 14
+     }
+    ]
+   },
+   {
+    "name": "Payment reminders",
+    "tickets": [
+     {
+      "key": "ACME-6",
+      "summary": "Send payment reminder emails",
+      "done": false,
+      "size": 4,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "63a113c870dbcc3e",
+        "type": "meeting_change",
+        "summary": "The first payment reminder will be sent 3 days before the due date instead of 7 days.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Send the first reminder 3 days before the due date instead of 7.",
+        "source": "https://demo.invalid/wiki/2"
+       },
+       {
+        "id": "b698b5bf4941ed8e",
+        "type": "unknown",
+        "summary": "It is not specified which email address should receive payment reminders.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Remind customers by email about unpaid invoices."
+       }
+      ],
+      "hours": 10.5
+     },
+     {
+      "key": "ACME-7",
+      "summary": "Let customers turn off reminders",
+      "done": false,
+      "size": 4,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "b9e5070e6a4549e0",
+        "type": "spec_mismatch",
+        "summary": "The spec requires an admin to turn off reminders for the entire account, whereas the ticket allows individual users to turn off reminders for themselves.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "An admin can turn reminders off for the whole account.",
+        "source": "https://demo.invalid/wiki/1#Payment-reminders"
+       }
+      ],
+      "hours": 7
+     }
+    ]
+   },
+   {
+    "name": "Sign-in",
+    "tickets": [
+     {
+      "key": "ACME-8",
+      "summary": "Require multi-factor authentication for admins",
+      "done": false,
+      "size": 6,
+      "state": "question",
+      "gaps": [
+       {
+        "id": "99e55c5ed6d8b44e",
+        "type": "unknown",
+        "summary": "The supported multi-factor authentication methods are not specified.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Account admins must set up multi-factor authentication at their next sign-in."
+       }
+      ],
+      "hours": 3.5
+     },
+     {
+      "key": "ACME-9",
+      "summary": "Sign out inactive users",
+      "done": false,
+      "size": 3,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "ceccd0ccb2f3c3fc",
+        "type": "spec_mismatch",
+        "summary": "The spec requires signing people out after 30 minutes without activity, whereas this ticket says 60 minutes.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "The portal signs people out after 30 minutes without activity.",
+        "source": "https://demo.invalid/wiki/1#Sign-in"
+       }
+      ],
+      "hours": 7
+     }
+    ]
+   },
+   {
+    "name": "Customer profile",
+    "tickets": [
+     {
+      "key": "ACME-10",
+      "summary": "Edit the billing email",
+      "done": false,
+      "size": 3,
+      "state": "aligned",
+      "gaps": [],
+      "hours": 0
+     },
+     {
+      "key": "ACME-11",
+      "summary": "Check the ABN on the profile page",
+      "done": false,
+      "size": 4,
+      "state": "question",
+      "gaps": [
+       {
+        "id": "5bcbf8d117595f6a",
+        "type": "unknown",
+        "summary": "It is unclear whether the ABN is required or optional on the customer profile.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "The ABN must be 11 digits."
+       }
+      ],
+      "hours": 3.5
+     }
+    ]
+   },
+   {
+    "name": "Audit log",
+    "tickets": [
+     {
+      "key": "ACME-12",
+      "summary": "Log exports and payments",
+      "done": false,
+      "size": 3,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "ac9fceab75b63f5c",
+        "type": "spec_mismatch",
+        "summary": "The spec requires logging the IP address alongside the user and time for every export and payment, while this ticket only asks for the user and time.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Every export and payment is logged with the user, the time and the IP address.",
+        "source": "https://demo.invalid/wiki/1#Audit-log"
+       },
+       {
+        "id": "33c3d5ed1dbf6363",
+        "type": "spec_mismatch",
+        "summary": "The spec requires keeping log entries for 7 years, which is not mentioned in this ticket.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Log entries are kept for 7 years.",
+        "source": "https://demo.invalid/wiki/1#Audit-log"
+       }
+      ],
+      "hours": 14
+     }
+    ]
+   },
+   {
+    "name": "No spec linked",
+    "tickets": [
+     {
+      "key": "ACME-14",
+      "summary": "Download a yearly statement",
+      "done": false,
+      "size": 3,
+      "state": "question",
+      "gaps": [
+       {
+        "id": "3d55e67b78aed2bc",
+        "type": "unknown",
+        "summary": "Harbourline must clarify what content belongs in the yearly statement and whether the format should be a PDF.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Harbourline to confirm what goes in the yearly statement and whether it is a PDF.",
+        "source": "https://demo.invalid/wiki/2"
+       }
+      ],
+      "hours": 3.5
+     }
+    ]
+   }
+  ],
+  "totals": {
+   "tickets": 15,
+   "aligned": 2,
+   "gaps": 23,
+   "hours": 140
+  },
+  "score": {
+   "score": 14,
+   "tickets": 14,
+   "aligned": 2,
+   "drifting": [
+    "ACME-1",
+    "ACME-3",
+    "ACME-4",
+    "ACME-5",
+    "ACME-6",
+    "ACME-7",
+    "ACME-8",
+    "ACME-9",
+    "ACME-11",
+    "ACME-12",
+    "ACME-13",
+    "ACME-15"
+   ]
+  },
+  "savings": {
+   "hours": 140,
+   "dollars": 14000,
+   "rate": 100,
+   "lateFactor": 8,
+   "findings": 23
+  }
+ },
+ "after": {
+  "sections": [
+   {
+    "name": "Invoice export",
+    "tickets": [
+     {
+      "key": "ACME-1",
+      "summary": "Add export button to the invoices page",
+      "done": false,
+      "size": 5,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "6f95207e761b88c4",
+        "type": "spec_mismatch",
+        "summary": "The spec requires GST to appear on its own line separate from the total, but no ticket mentions GST on the exported invoice.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "GST appears on its own line, separate from the total.",
+        "source": "https://demo.invalid/wiki/1#Invoice-export"
+       },
+       {
+        "id": "1c6b6f5667316f21",
+        "type": "meeting_change",
+        "summary": "It was agreed that invoice export must support both CSV and PDF formats, whereas the ticket only mentions downloading the invoice without specifying formats.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Customers want CSV export as well as PDF, and any portal user can export, not just admins.",
+        "source": "https://demo.invalid/wiki/2"
+       },
+       {
+        "id": "2c8a1136e7ba5b7e",
+        "type": "unknown",
+        "summary": "It is not specified how the user chooses between PDF and CSV export formats.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Clicking Export downloads the invoice."
+       }
+      ],
+      "hours": 17.5
+     },
+     {
+      "key": "ACME-2",
+      "summary": "Restrict invoice export to account admins",
+      "done": false,
+      "size": 5,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "e087e7bdd439ffe0",
+        "type": "meeting_change",
+        "summary": "It was agreed that any portal user can export invoices, whereas the ticket restricts export access to account admins.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Customers want CSV export as well as PDF, and any portal user can export, not just admins.",
+        "source": "https://demo.invalid/wiki/2"
+       }
+      ],
+      "hours": 7
+     }
+    ]
+   },
+   {
+    "name": "Invoice list",
+    "tickets": [
+     {
+      "key": "ACME-3",
+      "summary": "Load invoices from the Billing API",
+      "done": false,
+      "size": 4,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "62d1edf22170337b",
+        "type": "contract_mismatch",
+        "summary": "GET /customers/{id}/invoices needs the header X-Tenant-Id, and this ticket doesn't mention it.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "GET /customers/{id}/invoices requires the header X-Tenant-Id",
+        "source": "https://demo.invalid/wiki/1"
+       },
+       {
+        "id": "b977b0504ed0785b",
+        "type": "contract_mismatch",
+        "summary": "The API returns id, not invoiceId.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
+        "source": "https://demo.invalid/wiki/1"
+       },
+       {
+        "id": "d7392740fe70c5ce",
+        "type": "contract_mismatch",
+        "summary": "The API returns totalCents, not total.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "GET /customers/{id}/invoices returns items, id, number, issueDate, dueDate, totalCents, gstCents, status, nextPage",
+        "source": "https://demo.invalid/wiki/1"
+       }
+      ],
+      "hours": 21
+     },
+     {
+      "key": "ACME-5",
+      "summary": "Add paging to the invoice list",
+      "done": false,
+      "size": 4,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "6f4f7819780aa56f",
+        "type": "spec_mismatch",
+        "summary": "The spec asks for 25 invoices per page, while this ticket specifies 50 invoices per page.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "The list shows 25 invoices per page.",
+        "source": "https://demo.invalid/wiki/1#Invoice-list"
+       }
+      ],
+      "hours": 7
+     },
+     {
+      "key": "ACME-15",
+      "summary": "Highlight overdue invoices",
+      "done": false,
+      "size": 3,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "da035f95fc0f0df4",
+        "type": "spec_mismatch",
+        "summary": "The spec requires invoices to be ordered newest first, while this ticket puts overdue invoices at the top of the list.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Customers see invoices from the last 24 months, newest first.",
+        "source": "https://demo.invalid/wiki/1#Invoice-list"
+       },
+       {
+        "id": "79ad098b68a51853",
+        "type": "unknown",
+        "summary": "The sort order for multiple overdue invoices at the top of the list is not defined.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Overdue invoices appear in red at the top of the list."
+       }
+      ],
+      "hours": 10.5
+     }
+    ]
+   },
+   {
+    "name": "Online payment",
+    "tickets": [
+     {
+      "key": "ACME-4",
+      "summary": "Pay an invoice by card",
+      "done": false,
+      "size": 3,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "d1a520dd0a420225",
+        "type": "spec_mismatch",
+        "summary": "The spec requires displaying a 1.1% surcharge before confirmation, but this ticket does not mention showing any surcharge.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Card payments show the 1.1% surcharge before the customer confirms.",
+        "source": "https://demo.invalid/wiki/1#Online-payment"
+       },
+       {
+        "id": "af5534d70bed7f63",
+        "type": "contract_mismatch",
+        "summary": "POST /payments needs the headers X-Tenant-Id and Idempotency-Key, and this ticket doesn't mention them.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "POST /payments requires the headers X-Tenant-Id, Idempotency-Key",
+        "source": "https://demo.invalid/wiki/1"
+       },
+       {
+        "id": "1719d91ec6abfc06",
+        "type": "contract_mismatch",
+        "summary": "The API accepts amountCents, not amount.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "POST /payments accepts invoiceId, amountCents, method",
+        "source": "https://demo.invalid/wiki/1"
+       },
+       {
+        "id": "92628e908ce17ee2",
+        "type": "unknown",
+        "summary": "The required details for the payment receipt are not specified.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Show a receipt when the payment is accepted."
+       }
+      ],
+      "hours": 24.5
+     },
+     {
+      "key": "ACME-13",
+      "summary": "Pay an invoice with PayTo",
+      "done": false,
+      "size": 3,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "c1f5f7b4ee033b56",
+        "type": "spec_mismatch",
+        "summary": "The spec requires invoices to be paid in full with no part payments, but this ticket allows customers to pay part of an invoice.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Customers must pay an invoice in full. Part payments are not accepted.",
+        "source": "https://demo.invalid/wiki/1#Online-payment"
+       },
+       {
+        "id": "fa0218a036e61c52",
+        "type": "meeting_change",
+        "summary": "PayTo support has been deferred to the second release instead of being included in the first release.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "PayTo moves to the second release. The first release takes cards only.",
+        "source": "https://demo.invalid/wiki/2"
+       }
+      ],
+      "hours": 14
+     }
+    ]
+   },
+   {
+    "name": "Payment reminders",
+    "tickets": [
+     {
+      "key": "ACME-6",
+      "summary": "Send payment reminder emails",
+      "done": false,
+      "size": 4,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "63a113c870dbcc3e",
+        "type": "meeting_change",
+        "summary": "The first payment reminder will be sent 3 days before the due date instead of 7 days.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Send the first reminder 3 days before the due date instead of 7.",
+        "source": "https://demo.invalid/wiki/2"
+       },
+       {
+        "id": "b698b5bf4941ed8e",
+        "type": "unknown",
+        "summary": "It is not specified which email address should receive payment reminders.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Remind customers by email about unpaid invoices."
+       }
+      ],
+      "hours": 10.5
+     },
+     {
+      "key": "ACME-7",
+      "summary": "Let customers turn off reminders",
+      "done": false,
+      "size": 4,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "b9e5070e6a4549e0",
+        "type": "spec_mismatch",
+        "summary": "The spec requires an admin to turn off reminders for the entire account, whereas the ticket allows individual users to turn off reminders for themselves.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "An admin can turn reminders off for the whole account.",
+        "source": "https://demo.invalid/wiki/1#Payment-reminders"
+       }
+      ],
+      "hours": 7
+     }
+    ]
+   },
+   {
+    "name": "Sign-in",
+    "tickets": [
+     {
+      "key": "ACME-8",
+      "summary": "Require multi-factor authentication for admins",
+      "done": false,
+      "size": 6,
+      "state": "question",
+      "gaps": [
+       {
+        "id": "99e55c5ed6d8b44e",
+        "type": "unknown",
+        "summary": "The supported multi-factor authentication methods are not specified.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Account admins must set up multi-factor authentication at their next sign-in."
+       }
+      ],
+      "hours": 3.5
+     },
+     {
+      "key": "ACME-9",
+      "summary": "Sign out inactive users",
+      "done": false,
+      "size": 3,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "ceccd0ccb2f3c3fc",
+        "type": "spec_mismatch",
+        "summary": "The spec requires signing people out after 30 minutes without activity, whereas this ticket says 60 minutes.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "The portal signs people out after 30 minutes without activity.",
+        "source": "https://demo.invalid/wiki/1#Sign-in"
+       }
+      ],
+      "hours": 7
+     }
+    ]
+   },
+   {
+    "name": "Customer profile",
+    "tickets": [
+     {
+      "key": "ACME-10",
+      "summary": "Edit the billing email",
+      "done": false,
+      "size": 3,
+      "state": "aligned",
+      "gaps": [],
+      "hours": 0
+     },
+     {
+      "key": "ACME-11",
+      "summary": "Check the ABN on the profile page",
+      "done": false,
+      "size": 4,
+      "state": "question",
+      "gaps": [
+       {
+        "id": "5bcbf8d117595f6a",
+        "type": "unknown",
+        "summary": "It is unclear whether the ABN is required or optional on the customer profile.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "The ABN must be 11 digits."
+       }
+      ],
+      "hours": 3.5
+     }
+    ]
+   },
+   {
+    "name": "Audit log",
+    "tickets": [
+     {
+      "key": "ACME-12",
+      "summary": "Log exports and payments",
+      "done": false,
+      "size": 3,
+      "state": "contradicts",
+      "gaps": [
+       {
+        "id": "ac9fceab75b63f5c",
+        "type": "spec_mismatch",
+        "summary": "The spec requires logging the IP address alongside the user and time for every export and payment, while this ticket only asks for the user and time.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Every export and payment is logged with the user, the time and the IP address.",
+        "source": "https://demo.invalid/wiki/1#Audit-log"
+       },
+       {
+        "id": "33c3d5ed1dbf6363",
+        "type": "spec_mismatch",
+        "summary": "The spec requires keeping log entries for 7 years, which is not mentioned in this ticket.",
+        "confidence": "high",
+        "hours": 7,
+        "answered": false,
+        "quote": "Log entries are kept for 7 years.",
+        "source": "https://demo.invalid/wiki/1#Audit-log"
+       }
+      ],
+      "hours": 14
+     }
+    ]
+   },
+   {
+    "name": "No spec linked",
+    "tickets": [
+     {
+      "key": "ACME-14",
+      "summary": "Download a yearly statement",
+      "done": false,
+      "size": 3,
+      "state": "question",
+      "gaps": [
+       {
+        "id": "3d55e67b78aed2bc",
+        "type": "unknown",
+        "summary": "Harbourline must clarify what content belongs in the yearly statement and whether the format should be a PDF.",
+        "confidence": "high",
+        "hours": 3.5,
+        "answered": false,
+        "quote": "Harbourline to confirm what goes in the yearly statement and whether it is a PDF.",
+        "source": "https://demo.invalid/wiki/2"
+       }
+      ],
+      "hours": 3.5
+     }
+    ]
+   }
+  ],
+  "totals": {
+   "tickets": 15,
+   "aligned": 1,
+   "gaps": 25,
+   "hours": 150.5
+  },
+  "score": {
+   "score": 7,
+   "tickets": 14,
+   "aligned": 1,
+   "drifting": [
+    "ACME-1",
+    "ACME-2",
+    "ACME-3",
+    "ACME-4",
+    "ACME-5",
+    "ACME-6",
+    "ACME-7",
+    "ACME-8",
+    "ACME-9",
+    "ACME-11",
+    "ACME-12",
+    "ACME-13",
+    "ACME-15"
+   ]
+  },
+  "savings": {
+   "hours": 150.5,
+   "dollars": 15050,
+   "rate": 100,
+   "lateFactor": 8,
+   "findings": 25
+  }
+ }
+}

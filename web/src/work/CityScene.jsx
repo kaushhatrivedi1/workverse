@@ -39,7 +39,7 @@ export function cityLayout(c) {
 }
 
 // ---------- materials ----------
-function facadeMaterial(tint) {
+export function facadeMaterial(tint) {
   const m = new THREE.MeshStandardMaterial({ color: new THREE.Color('#b8b1a6').lerp(new THREE.Color(tint), 0.1), roughness: 0.8, metalness: 0.05 });
   m.userData.u = { uLit: { value: 0 }, uTop: { value: 10 }, uSel: { value: 0 }, uSeed: { value: Math.random() * 10 }, uDim: { value: 0 } };
   m.onBeforeCompile = sh => {
@@ -307,7 +307,7 @@ function Links({ c, lots, t, sel }) {
   });
 }
 
-function Rig({ lots, sel }) {
+export function Rig({ lots, sel }) {
   const ref = useRef();
   useLayoutEffect(() => {
     const c = ref.current;
@@ -321,7 +321,7 @@ function Rig({ lots, sel }) {
   return <CameraControls ref={ref} makeDefault smoothTime={0.7} minDistance={14} maxDistance={460} maxPolarAngle={Math.PI * 0.47} dollyToCursor />;
 }
 
-function Sky() {
+export function Sky() {
   const mat = useMemo(() => new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: {},

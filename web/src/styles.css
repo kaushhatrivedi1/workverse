@@ -519,3 +519,14 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .shortcuts > div { min-width: 320px; padding: 20px 22px; border: 1px solid var(--edge-2); border-radius: 14px; background: var(--panel); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
 .sc-row { display: flex; align-items: center; gap: 14px; padding: 6px 0; font-size: 13.5px; }
 .sc-row kbd { min-width: 70px; font-family: var(--mono); font-size: 12px; color: var(--text); }
+
+/* Spec City */
+.gap-chip { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center; font: 700 11px/1 var(--sans, system-ui); color: #0d1420; box-shadow: 0 0 0 2px rgba(13, 20, 32, 0.6), 0 0 16px currentColor; }
+.gap-chip.contradicts { background: #ff5b4a; color: #fff; }
+.gap-chip.question { background: #ffb547; }
+.score-big { display: flex; align-items: baseline; gap: 10px; }
+.score-big b { font-size: 56px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; }
+.score-big span { color: var(--dim); font-size: 13px; }
+.spec-intro .replay { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--edge); border-radius: 10px; }
+.feature .gap blockquote { margin: 6px 0; padding-left: 10px; border-left: 2px solid var(--edge); color: var(--dim); font-size: 13px; }
+.feature .gap b { display: block; margin-top: 2px; }
