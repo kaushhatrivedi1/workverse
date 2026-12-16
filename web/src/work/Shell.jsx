@@ -6,6 +6,7 @@ const TABS = [
   ['plan', 'Plan', 'Spec in, staffed plan out'],
   ['people', 'People', 'Roster, skills, leave'],
   ['city', 'City', 'Every feature you have built'],
+  ['spec', 'Spec City', 'Where tickets drift from the spec'],
   ['site/dime', 'Site', 'Hardware and IT in the building'],
 ];
 
@@ -54,7 +55,7 @@ function Shortcuts({ onClose }) {
   );
 }
 
-export function Shell({ active, children, wide }) {
+export function Shell({ active, children, wide, standalone }) {
   const c = useCompany();
   return (
     <div className={`shell ${wide ? 'wide' : ''}`}>
@@ -73,7 +74,7 @@ export function Shell({ active, children, wide }) {
           ) : <button className="btn sm" onClick={company.loadDemo}>Load demo company</button>}
         </div>
       </header>
-      {c ? children : <Empty />}
+      {c || standalone ? children : <Empty />}
     </div>
   );
 }
