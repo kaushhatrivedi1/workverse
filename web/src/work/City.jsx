@@ -4,6 +4,7 @@ import { Canvas } from '@react-three/fiber';
 import { Shell, Avatar } from './Shell.jsx';
 import { useCompany } from './store.js';
 import CityScene, { OUTCOME, cityLayout } from './CityScene.jsx';
+import { CITY_STEPS, Guide, GuideButton, useGuide } from './HowToRead.jsx';
 
 const day = 864e5;
 const fmt = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -22,6 +23,7 @@ function CityView({ focusId }) {
   const [sel, setSel] = useState(focusId ?? null);
   const [hover, setHover] = useState(null);
   const [onlyTeam, setOnlyTeam] = useState(null);
+  const [guide, openGuide, closeGuide] = useGuide('team-city');
   useEffect(() => { if (focusId) setSel(focusId); }, [focusId]);
   useEffect(() => {
     const onKey = ev => { if (ev.key === 'Escape') setSel(null); };
@@ -58,6 +60,7 @@ function CityView({ focusId }) {
           <p className="eyebrow">Feature history</p>
           <h2 className="serif">{c.epics.length} features, {c.teams.length} teams, one year</h2>
           <p className="dim">Each district is a team. Each building is a feature: wider for more stories, taller for more effort. Click one to see who led it, its GitHub release branch and its Confluence spec.</p>
+          <GuideButton onClick={openGuide} />
           <FindFeature c={c} onPick={setSel} />
           <div className="team-keys">{districts.map(d => (
             <button key={d.team.id} className={onlyTeam === d.team.id ? 'on' : onlyTeam ? 'off' : ''} aria-pressed={onlyTeam === d.team.id}
@@ -70,6 +73,7 @@ function CityView({ focusId }) {
         </aside>
       )}
 
+      {guide && <Guide title="Reading the City" steps={CITY_STEPS} onClose={closeGuide} />}
       <div className="city-time">
         <button className="play" onClick={() => { if (t >= t1) setT(t0); setPlaying(p => !p); }} aria-label={playing ? 'Pause' : 'Replay the year'}>{playing ? '❚❚' : '▶'}</button>
         <div className="t-text"><b>{fmt(Math.min(t, Date.parse(c.now)))}</b><span>{visible} of {c.epics.length} features started</span></div>

@@ -7,6 +7,7 @@ import { Shell } from './Shell.jsx';
 import { api, inForge, openLink } from '../api.js';
 import SpecScene, { SOURCES, STATE, sourceOf, specLayout } from './SpecScene.jsx';
 import { STYLES, THEMES, pickTheme } from './specThemes.jsx';
+import { Guide, GuideButton, SPEC_STEPS, useGuide } from './HowToRead.jsx';
 
 const KIND = { meeting_change: 'Changed in a meeting', contract_mismatch: 'Differs from the API file', spec_mismatch: 'Differs from the spec', demo_gap: 'Not built', unknown: 'Not answered anywhere' };
 const FROM = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket', contract: 'API file', live: 'Meeting notes' };
@@ -30,6 +31,7 @@ function SpecCity({ focus }) {
   const choose = next => { const v = { theme: themeId, style: styleId, ...next }; setLook(v); try { localStorage.setItem('drift:city-look', JSON.stringify(v)); } catch { /* private mode */ } };
   const [only, setOnly] = useState(null);
   const [reading, setReading] = useState(null); // { doc, quote }
+  const [guide, openGuide, closeGuide] = useGuide('spec-city');
   useEffect(() => { api.driftCity().then(setData, e => setError(e.message)); }, []);
   useEffect(() => { if (focus) setSel(focus); }, [focus]);
   useEffect(() => {
@@ -87,7 +89,7 @@ function SpecCity({ focus }) {
 
       <div className="city-legend spec-legend">
         {Object.entries(STATE).map(([k, [col, label]]) => <span key={k}><i style={{ background: col }} />{label}</span>)}
-        {Object.entries(SOURCES).map(([k, s]) => <span key={k}><i className="arc" style={{ background: s.color }} />Arc from {s.label.toLowerCase()}</span>)}
+        <span><i className="arc" style={{ background: 'linear-gradient(90deg,#5b9dff,#ffb547,#35d6c6)' }} />Line = which document</span>
       </div>
 
       {ticket ? <TicketCard t={ticket} onClose={() => setSel(null)} onQuote={open} inJira={inForge} /> : (
@@ -99,7 +101,9 @@ function SpecCity({ focus }) {
             <span><b>{city.savings.hours} h</b>rework at stake</span>
             <span><b>{money(city.savings.dollars)}</b>at {money(city.savings.rate)}/h</span>
           </div>
-          <p className="dim">Each building is a ticket, grouped by spec section. Arcs of light run from the source it disagrees with. Click a building to see why, or a source to read it.</p>
+          <p className="lead">{city.score.tickets - city.score.aligned} of {city.score.tickets} tickets disagree with the spec, the meeting notes or the API file. Each building is a ticket: click one to see the exact words.</p>
+          <GuideButton onClick={openGuide} />
+          <FixFirst tickets={all} onPick={setSel} />
           <div className="team-keys">{Object.entries(STATE).map(([k, [col, label]]) => (
             <button key={k} className={only === k ? 'on' : only ? 'off' : ''} aria-pressed={only === k} onClick={() => setOnly(x => (x === k ? null : k))}>
               <i style={{ background: col }} />{label}<em>{counts[k]}</em>
@@ -122,7 +126,25 @@ function SpecCity({ focus }) {
         </aside>
       )}
 
+      {guide && <Guide title="Reading Spec City" steps={SPEC_STEPS} onClose={closeGuide} />}
       {reading && data.sources && <Reader doc={data.sources[reading.doc]} quote={reading.quote} onClose={() => setReading(null)} />}
+    </div>
+  );
+}
+
+// the three tickets with the most rework at stake: where to start
+function FixFirst({ tickets, onPick }) {
+  const top = tickets.filter(t => t.state !== 'aligned').sort((a, b) => b.hours - a.hours || b.gaps.length - a.gaps.length).slice(0, 3);
+  if (!top.length) return null;
+  return (
+    <div className="fix-first">
+      <span className="lbl">Fix these first</span>
+      {top.map(t => (
+        <button key={t.key} onClick={() => onPick(t.key)}>
+          <i style={{ background: STATE[t.state][0] }} />
+          <b>{t.key}</b><span>{t.gaps[0]?.summary ?? t.summary}</span><em>{t.hours} h</em>
+        </button>
+      ))}
     </div>
   );
 }
