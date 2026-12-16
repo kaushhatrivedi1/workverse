@@ -42,7 +42,7 @@ export function createStore(backend) {
       const key = findingKey(finding.issueKey, finding.id);
       const old = await backend.get(key);
       if (old && old.status !== 'open') return old; // the PM already decided
-      const next = old ? { ...finding, createdAt: old.createdAt } : finding;
+      const next = old ? { ...finding, createdAt: old.createdAt, ...(old.answer ? { answer: old.answer } : {}) } : finding;
       await backend.set(key, next);
       return next;
     },
@@ -73,6 +73,22 @@ export function createStore(backend) {
       const next = { ...finding, status, ...(status !== 'open' && decision ? { decision } : {}) };
       await backend.set(findingKey(issueKey, id), next);
       return next;
+    },
+    /** Keeps the client's answer on an open finding. Null when it is gone, decided, or the answer is unchanged. */
+    async answerFinding(issueKey, id, answer) {
+      const key = findingKey(issueKey, id);
+      const old = await backend.get(key);
+      if (!old || old.status !== 'open' || old.answer?.text === answer.text) return null;
+      const next = { ...old, answer };
+      await backend.set(key, next);
+      return next;
+    },
+    // the client answers page sent for a project, found by project or by page
+    saveClientPage: sent => Promise.all([backend.set(`drift:client:${sent.projectKey}`, sent), backend.set(`drift:clientpage:${sent.pageId}`, sent.projectKey)]),
+    clientPage: projectKey => backend.get(`drift:client:${projectKey}`),
+    async clientPageById(pageId) {
+      const projectKey = await backend.get(`drift:clientpage:${pageId}`);
+      return projectKey ? backend.get(`drift:client:${projectKey}`) : null;
     },
     findingsForIssue: issueKey => values(`drift:finding:${issueKey}:`),
     findingsForScope: async scope => (await values('drift:finding:')).filter(f => f.scope === scope),

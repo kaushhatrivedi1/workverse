@@ -2,6 +2,7 @@
 import Resolver from '@forge/resolver';
 import { isComplete, loadDemo } from '../demo-data/load.js';
 import { tickets } from '../demo-data/scenario.js';
+import { applyAnswers, questionsPage, questionsToAsk, readAnswers } from '../drift/answers.js';
 import { alignment, recordScore } from '../drift/score.js';
 import { watchedPages } from '../drift/watch.js';
 import { defineReview, reviewable } from './review.js';
@@ -27,6 +28,16 @@ async function startCheck(records, options) {
   await queueCheck({ pageIds: records.map(r => r.pageId), ...options });
 }
 
+// The client answers page: what was sent, how much is answered, and how many new questions could go out
+async function clientView(projectKey, findings) {
+  const sent = await store.clientPage(projectKey);
+  const byId = new Map(findings.map(f => [f.id, f]));
+  return {
+    toAsk: questionsToAsk(findings).length,
+    ...(sent ? { page: { title: sent.title, url: sent.url, at: sent.at, asked: sent.questions.length, answered: sent.questions.filter(q => byId.get(q.id)?.answer).length } } : {}),
+  };
+}
+
 const resolver = new Resolver();
 
 resolver.define('overview', async req => {
@@ -34,7 +45,7 @@ resolver.define('overview', async req => {
   const [demo, findings, pages, links] = await Promise.all([store.getDemo(projectKey), store.findingsForProject(projectKey), watchedPages(store, projectKey), store.linksForProject(projectKey)]);
   const score = alignment({ links, findings });
   const trend = await recordScore(store, projectKey, score);
-  return { projectKey, demo: demoView(demo), pages, score, trend, ...(await reviewable(findings)) };
+  return { projectKey, demo: demoView(demo), pages, score, trend, client: await clientView(projectKey, findings), ...(await reviewable(findings)) };
 });
 
 defineReview(resolver, (req, issueKey) => issueKey.startsWith(`${projectKeyOf(req)}-`));
@@ -51,6 +62,43 @@ resolver.define('checkPage', async req => {
   } catch (e) {
     if (needsAccess(e)) throw e;
     console.error(e.message);
+    return { error: e.message };
+  }
+});
+
+// Creates the page, as the PM, in the space the project's pages are in
+resolver.define('sendQuestions', async req => {
+  const projectKey = projectKeyOf(req);
+  try {
+    const findings = await store.findingsForProject(projectKey);
+    const questions = questionsToAsk(findings);
+    if (!questions.length) return { error: 'There are no open questions to send.' };
+    const spaceId = (await store.getDemo(projectKey))?.spaceId ?? (await watchedPages(store, projectKey))[0]?.spaceId;
+    if (!spaceId) return { error: 'Link a ticket to a spec first, so Drift knows which Confluence space to use.' };
+    const at = new Date();
+    const date = at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const title = `Questions for the client: ${projectKey}, ${date} ${at.toISOString().slice(11, 16)} UTC`;
+    const page = await confluence().createPage({ spaceId, title, html: questionsPage({ project: projectKey, questions, date }) });
+    await store.saveClientPage({ projectKey, pageId: page.id, url: page.url, title: page.title, at: at.toISOString(), questions });
+    return { client: await clientView(projectKey, await store.findingsForProject(projectKey)) };
+  } catch (e) {
+    if (needsAccess(e)) throw e;
+    console.error(`sendQuestions: ${e.message}`);
+    return { error: e.message };
+  }
+});
+
+// Reads the answers now, as the PM, rather than waiting for the page event
+resolver.define('readAnswers', async req => {
+  const projectKey = projectKeyOf(req);
+  try {
+    const sent = await store.clientPage(projectKey);
+    if (!sent) return { error: 'No questions have been sent yet.' };
+    const changed = await applyAnswers({ sent, answers: readAnswers((await confluence().page(sent.pageId)).adf), store });
+    return { changed: changed.length };
+  } catch (e) {
+    if (needsAccess(e)) throw e;
+    console.error(`readAnswers: ${e.message}`);
     return { error: e.message };
   }
 });

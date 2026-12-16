@@ -17,7 +17,7 @@ export function Review({ row, onClose, onDone }) {
   useEffect(() => {
     call('finding', { issueKey, id }).then(r => {
       setData(r);
-      setWords(r.edit?.after ?? r.finding.proposedQuestion ?? r.finding.summary);
+      setWords(r.edit?.after ?? (r.finding.answer ? `The client answered: ${r.finding.answer.text}` : r.finding.proposedQuestion ?? r.finding.summary));
     }, e => setError(errorText(e)));
   }, []);
 
@@ -70,6 +70,11 @@ export function Details({ finding }) {
         <Text>{CONFIDENCE[finding.confidence]}</Text>
       </Inline>
       <Text><Strong>{finding.summary}</Strong></Text>
+      {finding.answer && (
+        <SectionMessage appearance="success" title="The client answered">
+          <Text>{finding.answer.text}</Text>
+        </SectionMessage>
+      )}
       {finding.evidence.map(e => (
         <Text key={`${e.from}:${e.quote}`}>{SOURCES[e.from]}: “{e.quote}”{e.from !== 'ticket' && <> <Link href={e.sourceUrl} openNewTab>Open</Link></>}</Text>
       ))}
