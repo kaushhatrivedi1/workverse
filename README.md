@@ -9,6 +9,45 @@
 
 Open `http://localhost:5190/#plan` and click **Load demo company**. The planner is plain, tested JavaScript in `brain/planner.js` and needs no AI key.
 
+## Quick start for judges
+
+Tested from a fresh clone on Node 24+ and macOS. No accounts or API keys are needed for path A.
+
+### A. See it in 3 minutes (local, demo data)
+
+```sh
+git clone https://github.com/kaushhatrivedi1/workverse.git && cd workverse
+npm install && (cd web && npm install)
+npm run server        # terminal 1: API on http://localhost:8790
+npm run web           # terminal 2: app on http://localhost:5190
+```
+
+Then open:
+- http://localhost:5190/#spec: **Spec City**, Drift's findings as a 3D city. Click a building, then **Open in Jira** or **Open the spec**.
+- http://localhost:5190/#site/dime: **Site**. Open the Air handler card and click **Preview the Jira changes**.
+- http://localhost:5190/#plan: **Plan**. Click **Load demo company**.
+
+`npm test` runs 140 tests in a few seconds.
+
+### B. Install Drift on your own Jira and Confluence (about 10 minutes)
+
+You need the Forge CLI (`npm i -g @forge/cli`) and a free Atlassian Cloud developer site.
+
+```sh
+cd forge-app && npm install
+npm run prepare-deploy     # copies the shared logic and builds the web UI
+forge login
+forge register             # gives this copy its own app id
+forge deploy
+forge install              # pick Jira, then run it again and pick Confluence, on the same site
+```
+
+1. In Jira, create a **software** project (Drift inbox doesn't show in Product Discovery projects).
+2. Open the project and choose **Drift inbox** in its sidebar, then **Load demo data**. It adds 15 tickets, a spec, an API file and meeting notes, with gaps planted between them.
+3. Wait for **Watched pages** to finish, open a finding and click **Review**, then **Update ticket**. Open that ticket to see the change.
+
+The demo project is answered from saved replies, so no AI key is needed. To check your own pages too, add a key: `forge variables set --encrypt GROQ_API_KEY`, then `forge deploy` (details below).
+
 ## Site: hardware and IT tickets
 
 A live 3D model of a real building where every service ticket lands in the room it's about, and an agent turns a pile of tickets into the few failures that cause them.
