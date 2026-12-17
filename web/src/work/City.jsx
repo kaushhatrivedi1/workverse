@@ -4,6 +4,11 @@ import { Canvas } from '@react-three/fiber';
 import { Shell, Avatar } from './Shell.jsx';
 import { useCompany } from './store.js';
 import CityScene, { OUTCOME, cityLayout } from './CityScene.jsx';
+import { CITY_STEPS, Guide, GuideButton, useGuide } from './HowToRead.jsx';
+import { pickTheme } from './specThemes.jsx';
+
+// the same place as the Spec City: Tempe, Sydney, both, or the original night city
+const savedTheme = () => { try { return pickTheme(JSON.parse(localStorage.getItem('drift:city-look'))?.theme ?? 'fusion'); } catch { return pickTheme('fusion'); } };
 
 const day = 864e5;
 const fmt = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -22,6 +27,8 @@ function CityView({ focusId }) {
   const [sel, setSel] = useState(focusId ?? null);
   const [hover, setHover] = useState(null);
   const [onlyTeam, setOnlyTeam] = useState(null);
+  const [guide, openGuide, closeGuide] = useGuide('team-city');
+  const theme = useMemo(savedTheme, []);
   useEffect(() => { if (focusId) setSel(focusId); }, [focusId]);
   useEffect(() => {
     const onKey = ev => { if (ev.key === 'Escape') setSel(null); };
@@ -45,7 +52,7 @@ function CityView({ focusId }) {
   return (
     <div className="city">
       <Canvas shadows dpr={[1, 2]} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 30, position: [118, 92, 150], near: 1, far: 2000 }} onPointerMissed={() => setSel(null)}>
-        <CityScene c={c} lots={lots} districts={districts} parks={parks} t={t} sel={sel} hover={hover} onlyTeam={onlyTeam} onSelect={setSel} onHover={setHover} />
+        <CityScene c={c} lots={lots} districts={districts} parks={parks} t={t} sel={sel} hover={hover} onlyTeam={onlyTeam} onSelect={setSel} onHover={setHover} theme={theme} />
       </Canvas>
 
       <div className="city-legend">
@@ -58,6 +65,7 @@ function CityView({ focusId }) {
           <p className="eyebrow">Feature history</p>
           <h2 className="serif">{c.epics.length} features, {c.teams.length} teams, one year</h2>
           <p className="dim">Each district is a team. Each building is a feature: wider for more stories, taller for more effort. Click one to see who led it, its GitHub release branch and its Confluence spec.</p>
+          <GuideButton onClick={openGuide} />
           <FindFeature c={c} onPick={setSel} />
           <div className="team-keys">{districts.map(d => (
             <button key={d.team.id} className={onlyTeam === d.team.id ? 'on' : onlyTeam ? 'off' : ''} aria-pressed={onlyTeam === d.team.id}
@@ -70,6 +78,7 @@ function CityView({ focusId }) {
         </aside>
       )}
 
+      {guide && <Guide title="Reading the City" steps={CITY_STEPS} onClose={closeGuide} />}
       <div className="city-time">
         <button className="play" onClick={() => { if (t >= t1) setT(t0); setPlaying(p => !p); }} aria-label={playing ? 'Pause' : 'Replay the year'}>{playing ? '❚❚' : '▶'}</button>
         <div className="t-text"><b>{fmt(Math.min(t, Date.parse(c.now)))}</b><span>{visible} of {c.epics.length} features started</span></div>
@@ -138,7 +147,7 @@ function FeatureCard({ c, e, onClose }) {
       <div className="f-block"><span className="lbl">Point of contact</span><div className="row"><Avatar name={poc.name} team={team} size={30} /><div><b>{poc.name}</b><div className="muted small">{poc.role}{!poc.active ? ' · has left' : ''}</div></div></div></div>
       <div className="f-block"><span className="lbl">Team on it</span><div className="row wrap">{members.map(m => <span key={m.id} className="person-chip"><Avatar name={m.name} team={team} size={20} />{m.name}</span>)}</div></div>
       <div className="f-block"><span className="lbl">GitHub</span>
-        {e.github.url ? <a className="mono" href={e.github.url} target="_blank" rel="noreferrer">{e.github.repo}#{e.github.issue}</a> : <span className="muted">Created on approve</span>}
+        {e.github.url ? <a className="mono" href={e.github.url} target="_blank" rel="noreferrer">{e.github.repo}#{e.github.issue}</a> : e.github.issue ? <span className="mono" title="Demo company: not a real repository">{e.github.repo}#{e.github.issue}</span> : <span className="muted">Created on approve</span>}
         <div className="muted small">{e.github.title}</div>
         <div className="branch mono">{e.branch}</div>
       </div>

@@ -1,7 +1,6 @@
 {
   "name": "workverse-forge",
   "private": true,
-  "type": "module",
   "scripts": {
     "sync": "rm -rf src/brain && cp -R ../brain src/brain && rm -f src/brain/*.test.js",
     "build:ui": "cd ../web && VITE_TARGET=forge npx vite build --outDir ../forge-app/static/workverse --emptyOutDir",
@@ -10,8 +9,12 @@
   "dependencies": {
     "@forge/api": "^8.6.0",
     "@forge/bridge": "^7.5.0",
+    "@forge/events": "^3.0.12",
     "@forge/kvs": "^2.1.4",
-    "@forge/resolver": "^2.0.2"
+    "@forge/llm": "^1.1.1",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.3.1"
   },
   "devDependencies": {
     "@forge/cli": "^16.1.0"

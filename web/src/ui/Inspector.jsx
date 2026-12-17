@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { CATEGORY_ICON, ago, clock } from '../model.js';
 import { api } from '../api.js';
+import JiraPreview from './JiraPreview.jsx';
 
 export default function Inspector({ site, ix, analysis, state, time, selection, onSelect, onClose, onScans }) {
   if (!selection) return null;
@@ -30,6 +31,7 @@ function TicketRow({ t, time, onSelect, tag }) {
 function IncidentView({ ix, analysis, id, time, onSelect, source }) {
   const inc = analysis.incidents.find(i => i.id === id);
   const [applied, setApplied] = useState(null);
+  const [previewing, setPreviewing] = useState(false);
   if (!inc) return null;
   const asset = inc.rootCause && ix.assets.get(inc.rootCause.assetId);
   const tech = inc.routing?.techId && ix.techs.get(inc.routing.techId);
@@ -65,10 +67,14 @@ function IncidentView({ ix, analysis, id, time, onSelect, source }) {
         {inc.tickets.map((k, n) => <TicketRow key={k} t={ix.tickets.get(k)} time={time} onSelect={onSelect} tag={n === 0 ? 'primary' : 'duplicate'} />)}
       </section>
       <div className="actions">
-        <button className="btn" onClick={apply} disabled={source !== 'jsm'} title={source !== 'jsm' ? 'Connect JSM to write back' : ''}>Link duplicates and assign in Jira</button>
-        {source !== 'jsm' && <span className="muted">Writes back once your JSM site is connected.</span>}
+        {source === 'jsm'
+          ? <button className="btn" onClick={apply}>Link duplicates and assign in Jira</button>
+          : <button className="btn" onClick={() => setPreviewing(true)}>{applied ? 'See the Jira changes again' : 'Preview the Jira changes'}</button>}
+        {source !== 'jsm' && !applied && <span className="muted">Demo tickets: see exactly what changes in Jira, and try it here.</span>}
         {applied && <span className="muted">{applied}</span>}
       </div>
+      {previewing && <JiraPreview incident={inc} ix={ix} techName={tech?.name} onClose={() => setPreviewing(false)}
+        onApply={() => setApplied(`Done in the demo: ${inc.duplicates.length} duplicates linked to ${inc.primary}, comment posted${tech ? `, assigned to ${tech.name}` : ''}.`)} />}
     </>
   );
 }

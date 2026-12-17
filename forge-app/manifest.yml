@@ -12,15 +12,62 @@ modules:
       resolver:
         function: resolver
       title: Workverse 3D
+  jira:projectPage:
+    - key: drift-inbox
+      resource: drift-inbox-ui
+      resolver:
+        function: inboxResolver
+      render: native
+      title: Drift inbox
+  jira:adminPage:
+    - key: drift-settings
+      resource: drift-settings-ui
+      resolver:
+        function: settingsResolver
+      render: native
+      title: Drift settings
+  jira:issuePanel:
+    - key: drift-panel
+      resource: drift-panel-ui
+      resolver:
+        function: panelResolver
+      render: native
+      title: Spec check
+      icon: resource:drift-icons;icon.svg
   trigger:
     - key: workverse-on-ticket
       function: onTicket
       events:
         - avi:jira:created:issue
+    - key: drift-on-ticket
+      function: onTicketChange
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+    - key: drift-on-page
+      function: onPageChange
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+        # live docs: end of an editing session, and turned into a page
+        - avi:confluence:started:page
+        - avi:confluence:snapshotted:page
+        - avi:confluence:published:page
+        # a new version of an API file
+        - avi:confluence:created:attachment
+        - avi:confluence:updated:attachment
+  consumer:
+    - key: drift-worker
+      queue: drift-jobs
+      function: driftWorker
   rovo:agent:
     - key: workverse-agent
       name: Workverse
-      description: Finds where service tickets happen in your building, groups them into root-cause incidents, routes the right technician and flags assets that keep failing.
+      description: Finds where service tickets happen in your building, groups them
+        into root-cause incidents, routes the right technician and flags assets
+        that keep failing.
       prompt: resource:agent-prompt;agent.md
       conversationStarters:
         - What is broken in the building right now?
@@ -33,12 +80,109 @@ modules:
         - route-incident
         - repeat-failures
         - link-duplicates
+    - key: drift-agent
+      name: Drift
+      description: Tells you what your team doesn't know yet about its tickets. Answers from the gaps Drift found between Jira tickets, Confluence specs and meeting notes, with the quotes that prove them.
+      icon: resource:drift-icons;icon.svg
+      prompt: resource:drift-agent-prompt;agent.md
+      conversationStarters:
+        - What don't we know yet about this sprint?
+        - Which tickets changed because of a meeting?
+        - Draft an email asking the client our open questions
+        - What changed since the last meeting?
+      actions:
+        - list-gaps
+        - explain-ticket
+        - whats-new
+        - approve-gap
+        - dismiss-gap
   action:
+    - key: list-gaps
+      name: List gaps
+      function: driftListGaps
+      actionVerb: GET
+      description: List what a sprint's or project's unfinished tickets leave open or get wrong, with quotes from specs and meeting notes. Use for questions about several tickets, meeting changes, or what to ask the client.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example ACME. Leave empty to use the project the user is looking at.
+    - key: whats-new
+      name: What's new
+      function: driftWhatsNew
+      actionVerb: GET
+      description: List the gaps Drift found recently, for example after someone edited the meeting notes or the spec. Returns each gap's ticket and gapId, and the questions to ask the client.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example ACME. Leave empty to use the project the user is looking at.
+        hours:
+          title: Hours
+          type: number
+          required: false
+          description: How far back to look, in hours. Defaults to 24.
+    - key: approve-gap
+      name: Approve gap
+      function: driftApproveGap
+      actionVerb: UPDATE
+      description: Write an approved fix for one gap to its Jira ticket, as the user. Either updates the ticket description with the suggested edit, or posts a comment with the question and its evidence. Only call after showing the user the exact ticket and text.
+      inputs:
+        ticketKey:
+          title: Ticket key
+          type: string
+          required: true
+          description: The ticket the gap is on, for example ACME-12.
+        gapId:
+          title: Gap id
+          type: string
+          required: true
+          description: The gapId from whats-new, list-gaps or explain-ticket.
+        how:
+          title: How
+          type: string
+          required: false
+          description: edit to change the ticket description, comment to post a comment. Defaults to edit when the gap has a suggestedEdit.
+        words:
+          title: Words
+          type: string
+          required: false
+          description: The user's own wording, if they changed the suggested text.
+    - key: dismiss-gap
+      name: Dismiss gap
+      function: driftDismissGap
+      actionVerb: UPDATE
+      description: Mark one gap as not a problem. Writes nothing to Jira.
+      inputs:
+        ticketKey:
+          title: Ticket key
+          type: string
+          required: true
+          description: The ticket the gap is on.
+        gapId:
+          title: Gap id
+          type: string
+          required: true
+          description: The gapId from whats-new, list-gaps or explain-ticket.
+    - key: explain-ticket
+      name: Explain ticket
+      function: driftExplainTicket
+      actionVerb: GET
+      description: Show the gaps found on one Jira ticket, the quotes that prove them, and the spec section it is linked to. Use when the question is about a single ticket.
+      inputs:
+        ticketKey:
+          title: Ticket key
+          type: string
+          required: false
+          description: The Jira ticket key, for example ACME-12. Leave empty to use the ticket the user is looking at.
     - key: locate-tickets
       name: Locate tickets
       function: locateTickets
       actionVerb: GET
-      description: Pin service tickets to a building, floor, room and asset. Use when asked where a ticket or problem is.
+      description: Pin service tickets to a building, floor, room and asset. Use when
+        asked where a ticket or problem is.
       inputs:
         ticketKeys:
           title: Ticket keys
@@ -49,7 +193,9 @@ modules:
       name: Find root causes
       function: findRootCauses
       actionVerb: GET
-      description: Group open tickets into incidents that share one cause (a switch, an air handler, a leak) and explain why. Use when asked what is broken or why many people report the same thing.
+      description: Group open tickets into incidents that share one cause (a switch,
+        an air handler, a leak) and explain why. Use when asked what is broken
+        or why many people report the same thing.
       inputs:
         floor:
           title: Floor
@@ -60,7 +206,8 @@ modules:
       name: Route incident
       function: routeIncident
       actionVerb: GET
-      description: Pick the nearest free technician with the right skill for an incident, with walking distance and floors.
+      description: Pick the nearest free technician with the right skill for an
+        incident, with walking distance and floors.
       inputs:
         incidentId:
           title: Incident id
@@ -76,7 +223,8 @@ modules:
       name: Link duplicates
       function: linkDuplicates
       actionVerb: UPDATE
-      description: Link every ticket of an incident to its first report as a duplicate and comment the root cause on it. Ask the user to confirm first.
+      description: Link every ticket of an incident to its first report as a duplicate
+        and comment the root cause on it. Ask the user to confirm first.
       inputs:
         incidentId:
           title: Incident id
@@ -98,26 +246,71 @@ modules:
       handler: index.repeatFailures
     - key: linkDuplicates
       handler: index.linkDuplicates
+    - key: inboxResolver
+      handler: index.inboxResolver
+    - key: settingsResolver
+      handler: index.settingsResolver
+    - key: panelResolver
+      handler: index.panelResolver
+    - key: driftListGaps
+      handler: index.driftListGaps
+    - key: driftWhatsNew
+      handler: index.driftWhatsNew
+    - key: onTicketChange
+      handler: index.onTicketChange
+    - key: driftApproveGap
+      handler: index.driftApproveGap
+    - key: driftDismissGap
+      handler: index.driftDismissGap
+    - key: driftExplainTicket
+      handler: index.driftExplainTicket
+    - key: onPageChange
+      handler: index.onPageChange
+    - key: driftWorker
+      handler: index.driftWorker
+      timeoutSeconds: 600
 resources:
   - key: main
     path: static/workverse
   - key: agent-prompt
     path: prompts
+  - key: drift-inbox-ui
+    path: src/inbox/ui/index.jsx
+  - key: drift-panel-ui
+    path: src/inbox/ui/panel.jsx
+  - key: drift-settings-ui
+    path: src/inbox/settings/ui.jsx
+  - key: drift-icons
+    path: static/drift
+  - key: drift-agent-prompt
+    path: src/inbox/agent/prompt
 permissions:
   scopes:
     - read:jira-work
     - write:jira-work
     - read:jira-user
     - storage:app
-    - read:servicedesk-request
-    - read:cmdb-object:jira
-    - write:cmdb-object:jira
-    - read:cmdb-schema:jira
-    - read:cmdb-type:jira
+    - read:confluence-content.summary
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+    - read:attachment:confluence
+    - write:confluence-file
   content:
     styles:
       - unsafe-inline
+  external:
+    fetch:
+      backend:
+        # the AI checks on anything other than the demo data, with whichever provider the settings choose
+        - api.groq.com
+        - generativelanguage.googleapis.com
 app:
-  id: ari:cloud:ecosystem::app/REPLACE-AFTER-forge-register
+  id: ari:cloud:ecosystem::app/b118bbed-e43e-40b3-9bf4-9c80b468c9a2
   runtime:
     name: nodejs24.x
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false

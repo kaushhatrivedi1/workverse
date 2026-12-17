@@ -9,6 +9,45 @@
 
 Open `http://localhost:5190/#plan` and click **Load demo company**. The planner is plain, tested JavaScript in `brain/planner.js` and needs no AI key.
 
+## Quick start for judges
+
+Tested from a fresh clone on Node 24+ and macOS. No accounts or API keys are needed for path A.
+
+### A. See it in 3 minutes (local, demo data)
+
+```sh
+git clone https://github.com/kaushhatrivedi1/workverse.git && cd workverse
+npm install && (cd web && npm install)
+npm run server        # terminal 1: API on http://localhost:8790
+npm run web           # terminal 2: app on http://localhost:5190
+```
+
+Then open:
+- http://localhost:5190/#spec: **Spec City**, Drift's findings as a 3D city. Click a building, then **Open in Jira** or **Open the spec**.
+- http://localhost:5190/#site/dime: **Site**. Open the Air handler card and click **Preview the Jira changes**.
+- http://localhost:5190/#plan: **Plan**. Click **Load demo company**.
+
+`npm test` runs 140 tests in a few seconds.
+
+### B. Install Drift on your own Jira and Confluence (about 10 minutes)
+
+You need the Forge CLI (`npm i -g @forge/cli`) and a free Atlassian Cloud developer site.
+
+```sh
+cd forge-app && npm install
+npm run prepare-deploy     # copies the shared logic and builds the web UI
+forge login
+forge register             # gives this copy its own app id
+forge deploy
+forge install              # pick Jira, then run it again and pick Confluence, on the same site
+```
+
+1. In Jira, create a **software** project (Drift inbox doesn't show in Product Discovery projects).
+2. Open the project and choose **Drift inbox** in its sidebar, then **Load demo data**. It adds 15 tickets, a spec, an API file and meeting notes, with gaps planted between them.
+3. Wait for **Watched pages** to finish, open a finding and click **Review**, then **Update ticket**. Open that ticket to see the change.
+
+The demo project is answered from saved replies, so no AI key is needed. To check your own pages too, add a key: `forge variables set --encrypt GROQ_API_KEY`, then `forge deploy` (details below).
+
 ## Site: hardware and IT tickets
 
 A live 3D model of a real building where every service ticket lands in the room it's about, and an agent turns a pile of tickets into the few failures that cause them.
@@ -34,12 +73,140 @@ Every decision carries a plain-English "why", shown in the UI and returned by th
 
 The Dime Building (Detroit, 1912, 23 floors, still an office tower). Its first floor and typical office floor plans are public domain on Wikimedia Commons, and the 3D model is extracted from those scans by the same code customers use for their own plans. Tickets, assets and technicians are demo data until your JSM site is connected (see SETUP.md).
 
+## Drift: is every ticket still what we agreed?
+
+Specs, meeting notes and API files say one thing; Jira tickets drift away and nobody notices until the client tests it. Drift compares them and shows the project manager each gap, with the exact words that prove it. Nothing in Jira changes until someone clicks a button.
+
+It lives in `forge-app/` next to the rest of Workverse and adds:
+
+- **Drift inbox** (project page): every gap in the project. Review one to update the ticket, post a comment or dismiss it, with the wording yours to change first.
+- **Spec check** (panel on each ticket): link a ticket to its spec section, check it, and review what is found.
+- **Page watcher**: when a linked spec, its API file or a meeting notes page in the same space changes, the tickets it affects are checked again. Typos, formatting and moved lines are ignored.
+- **Drift agent** (Rovo, read-only): ask "What don't we know yet about this sprint?"
+
+| It finds | By comparing | Using |
+| --- | --- | --- |
+| Differs from spec | ticket and linked spec section | AI |
+| Not answered | what a developer would have to ask | AI |
+| Changed in a meeting | meeting decisions and open tickets | AI |
+| Differs from API | endpoints, fields and headers in the ticket, and the API file on the spec page (OpenAPI 3, Swagger 2 or Postman, as JSON) | plain code |
+
+```mermaid
+flowchart LR
+  subgraph Confluence
+    P[Spec, meeting notes, API file]
+  end
+  subgraph Jira
+    T[Tickets]
+    I[Drift inbox and Spec check panel]
+  end
+  subgraph Forge
+    E[Page event] --> Q[Queue] --> C[Checks]
+    C --> K[(Forge storage)]
+    R[Screens' back end]
+    A[Rovo agent actions]
+  end
+  P -- edited --> E
+  P --> C
+  T --> C
+  C <--> M[AI model]
+  K --> R --> I
+  K --> A
+  I -- approve --> R -- as that person --> T
+```
+
+### Install and try it
+
+You need Node 24.22.1 or later, the Forge CLI (`npm i -g @forge/cli`) and a site with Jira and Confluence.
+
+```sh
+npm install
+cd forge-app && npm install
+npm run prepare-deploy
+forge login
+forge register          # only for your own copy of the app
+forge deploy
+forge install           # once for Jira, once for Confluence, on the same site
+```
+
+1. Create an empty Jira project and a Confluence space, then open **Drift inbox** in the project and click **Load demo data**. It adds 15 tickets, a spec with an API file, and meeting notes, with gaps planted between them.
+2. Wait for **Watched pages** to say the check is done, then review a finding.
+3. Edit the meeting notes: under Decisions, add "Customers want CSV export as well as PDF, and any portal user can export, not just admins." Two more tickets are flagged.
+
+**The AI model.** The demo project is answered from saved replies, so it is instant and repeatable. Everything else goes to the provider in Drift's settings (Jira settings → Apps → **Drift settings**), which is swappable:
+
+| Provider | Setting | Key | Notes |
+| --- | --- | --- | --- |
+| **Groq** (default) | `groq` | `GROQ_API_KEY` | What we use now, on our paid Groq plan. Default model `openai/gpt-oss-120b`. |
+| Atlassian Forge LLM | `forge` | none | Atlassian-hosted Claude models: nothing leaves Atlassian, keeps "Runs on Atlassian" possible, billed per use. Add the `llm` module (below). |
+| Google Gemini | `gemini` | `GEMINI_API_KEY` | Free tier available; on it Google may use what it receives, so use a paid key for customer data. |
+| None | `none` | none | Demo answers only. |
+
+```sh
+forge variables set --encrypt GROQ_API_KEY <your key>      # keys are encrypted variables, never in code or settings
+forge variables set DRIFT_AI_PROVIDER groq                 # optional: groq | forge | gemini | none
+forge variables set DRIFT_AI_MODEL openai/gpt-oss-120b     # optional
+forge deploy
+```
+
+**Switching to Atlassian's AI.** Add this to `manifest.yml`, deploy (it is a major version, so sites approve it), then pick "Atlassian (Forge LLM)" on the settings page:
+
+```yaml
+modules:
+  llm:
+    - key: drift-llm
+      model:
+        - claude
+```
+
+Settings are layered: defaults in `forge-app/src/drift/config.js`, then Forge variables, then the settings page. The page also sets how sure a finding must be to show, what counts as a drifting ticket, the hourly rate and the late-fix factor. An outside provider sends page and ticket text to it (`api.groq.com` or `generativelanguage.googleapis.com`, both declared in the manifest), so with those the app can't qualify for "Runs on Atlassian".
+
+### Permissions and why
+
+| Scope | Why |
+| --- | --- |
+| `read:jira-work` | read tickets |
+| `write:jira-work` | change or comment on a ticket after someone approves it; create the demo tickets |
+| `read:page:confluence`, `read:space:confluence` | read linked specs and meeting notes, and list spaces |
+| `read:attachment:confluence` | read the API file on a spec page |
+| `read:confluence-content.summary` | hear about page and attachment changes |
+| `write:page:confluence`, `write:confluence-file` | create the demo pages and their API file |
+| `storage:app` | keep links, findings and decisions |
+| `read:jira-user` | used by the building view, not by Drift |
+| egress `api.groq.com`, `generativelanguage.googleapis.com` | the AI checks, only for the provider chosen in settings and only when its key is set |
+
+Screens and the agent act as the person using them, so they show and change only what that person may. Background checks read as the app; a finding that quotes a page you can't open is hidden from you.
+
+**Atlassian APIs used:** Jira REST v3 (issues, bulk fetch, bulk create, comments, JQL search, create metadata), Confluence REST v2 (pages, spaces, attachments) and v1 (attachment upload and download), Forge UI Kit, storage, async events, Confluence triggers and Rovo agent actions.
+
+### Evaluation
+
+`npm run evaluate` runs the app's own code on the demo data and scores it:
+
+| | Result |
+| --- | --- |
+| Planted gaps found | 20 of 21 |
+| False alarms on correct tickets | 2, both unnecessary questions |
+| Harmless edits that raised nothing | 14 of 15 |
+
+The app never claimed a ticket contradicted something when it didn't: all three slips on correct tickets are questions nobody needed to ask. 9 of the 15 harmless edits are recognised without using AI at all.
+
+This is one run of one model (Gemini, free tier) on our own made-up project, scored from saved answers, so expect other projects and models to differ. Questions on tickets with real gaps are listed for a person to judge (4 here) and aren't counted. `npm run dryrun` and `npm run evaluate -- --ask` ask Gemini again (free key, see SETUP.md).
+
+### Known limits
+
+- API files must be JSON, attached to the spec page or pasted into a code block on it.
+- A check covers up to 20 tickets per spec section and 60 per meeting.
+- Rewording a spec line that a finding quotes makes it a new finding, so one you dismissed can come back.
+
 ## Layout
 
 - `brain/` floor plan extraction, site model, agent logic (pure JS, shared by everything). `npm test`
 - `server/` local API (no dependencies): tickets from JSM or the demo generator, AI room labels, write-back to Jira
 - `web/` React + Three.js app: 3D view and "Add a building"
 - `forge-app/` Forge app: Custom UI global page and JSM queue page, new-ticket trigger, Rovo agent with five actions
+  - `src/drift/` the Drift checks, `src/inbox/` its screens and agent, `src/demo-data/` its demo project
+- `eval/` Drift's evaluation and dry run
 - `scripts/` build the Dime site from its plans, seed JSM with tickets, sync rooms and equipment into JSM Assets
 
 ## Costs

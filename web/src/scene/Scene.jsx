@@ -530,12 +530,19 @@ function ZoomInto({ site, focus, selection, onFocus }) {
       ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       plane.set(new THREE.Vector3(0, 1, 0), -floorY);
+      // aim at the spot under the cursor, but keep it inside the floor's outline (its bounding box, pulled in
+      // a little), so the camera never flies out past the facade and ends up looking at the outside walls
       const aim = ray.ray.intersectPlane(plane, hit) ? hit.clone() : look.clone();
-      const R = site.floors[focus - 1]?.footprint?.reduce((m, [x, z]) => Math.max(m, Math.hypot(x, z)), 0) ?? 40;
-      const al = Math.hypot(aim.x, aim.z);
-      if (al > R) { aim.x *= R / al; aim.z *= R / al; } // never fly off the side of the building
+      const fp = site.floors.find(f => f.level === focus)?.footprint;
+      let box = null;
+      if (fp?.length) {
+        const xs = fp.map(p => p[0]), zs = fp.map(p => p[1]), m = 4;
+        box = [Math.min(...xs) + 1, Math.max(...xs) - 1, Math.min(...zs) + 1, Math.max(...zs) - 1];
+        aim.x = THREE.MathUtils.clamp(aim.x, Math.min(...xs) + m, Math.max(...xs) - m);
+        aim.z = THREE.MathUtils.clamp(aim.z, Math.min(...zs) + m, Math.max(...zs) - m);
+      }
       const MIN = 5; // closest view still frames a whole room over the glass partitions, like a low drone, so you look into rooms, not into a wall
-      const nh = amt > 0 ? Math.max(MIN, Math.min(h, 40) - amt * (Math.min(h, 40) - MIN) * 0.3) : Math.min(22, h - amt * h * 0.3);
+      const nh = amt > 0 ? Math.max(MIN, h - amt * (h - MIN) * 0.3) : Math.min(Math.max(22, h), h - amt * h * 0.3);
       const t = THREE.MathUtils.clamp((nh - MIN) / 16, 0, 1);
       const polar = THREE.MathUtils.lerp(1.05, 0.62, t); // radians from straight down
       // stand off from the aim point so it stays in view at this height and tilt
@@ -544,8 +551,15 @@ function ZoomInto({ site, focus, selection, onFocus }) {
       const dl = Math.hypot(dx, dz);
       if (dl < 1e-3) { dx = -Math.sin(c.azimuthAngle) * -1; dz = Math.cos(c.azimuthAngle); } else { dx /= dl; dz /= dl; }
       const k = amt > 0 ? Math.min(0.7, 0.5 * amt) : 0.25 * -amt;
-      const px = pos.x + (aim.x + dx * back - pos.x) * k, pz = pos.z + (aim.z + dz * back - pos.z) * k;
-      const tx = px - dx * back, tz = pz - dz * back;
+      let px = pos.x + (aim.x + dx * back - pos.x) * k, pz = pos.z + (aim.z + dz * back - pos.z) * k;
+      let tx = px - dx * back, tz = pz - dz * back;
+      // stay over the floor itself: from outside the building you only see the facades of the floors below
+      if (box) {
+        const inX = v => THREE.MathUtils.clamp(v, box[0], box[1]), inZ = v => THREE.MathUtils.clamp(v, box[2], box[3]);
+        const cx = inX(px), cz = inZ(pz);
+        if (cx !== px || cz !== pz) { tx += cx - px; tz += cz - pz; px = cx; pz = cz; }
+        tx = inX(tx); tz = inZ(tz);
+      }
       c.setLookAt(px, floorY + nh, pz, tx, floorY + 0.9, tz, true);
     };
     host.addEventListener('wheel', onWheel, { capture: true, passive: false });
