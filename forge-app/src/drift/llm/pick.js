@@ -19,5 +19,6 @@ export function pickModel({ config, env, saved, fetch, chat }) {
   else if (provider === 'forge' && chat) live = forgeModel({ chat, model });
   else if (keyVar) problem = `${PROVIDERS[provider].label} is selected but ${keyVar} isn't set.`;
   else if (provider === 'forge') problem = "Atlassian's AI is selected but isn't enabled in this build.";
-  return { model: firstAnswer(saved, live), live: Boolean(live), ...(problem ? { problem } : {}) };
+  // an admin can turn saved answers off, but only a connected model can take over from them
+  return { model: live && config.demo?.savedAnswers === false ? live : firstAnswer(saved, live), live: Boolean(live), ...(problem ? { problem } : {}) };
 }

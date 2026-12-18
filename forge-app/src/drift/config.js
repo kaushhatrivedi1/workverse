@@ -22,6 +22,7 @@ export const CITY_STYLES = ['real', 'blocks'];
 
 export const DEFAULTS = Object.freeze({
   ai: { provider: 'groq', model: '' }, // empty model means the provider's default above
+  demo: { savedAnswers: true }, // unedited demo text gets its saved answer; off sends every check to the model
   findings: {
     minConfidence: 'medium', // findings below this are kept but not shown or counted
   },
@@ -56,6 +57,7 @@ export function validate(input = {}) {
     ai: clean({ provider: pick(ai.provider, Object.keys(PROVIDERS)), model: typeof ai.model === 'string' && /^[\w./:-]{0,80}$/.test(ai.model) ? ai.model : undefined }),
     findings: clean({ minConfidence: pick(findings.minConfidence, CONFIDENCE) }),
     score: clean({ countFrom: pick(score.countFrom, CONFIDENCE) }),
+    demo: clean({ savedAnswers: typeof input.demo?.savedAnswers === 'boolean' ? input.demo.savedAnswers : undefined }),
     city: clean({ theme: pick(city.theme, CITY_THEMES), style: pick(city.style, CITY_STYLES) }),
     cost: clean({ lateFactor: num(cost.lateFactor, 1, 100), hourlyRate: num(cost.hourlyRate, 1, 10000) }),
   };

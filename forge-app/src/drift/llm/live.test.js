@@ -68,3 +68,14 @@ test('the picker uses the configured provider, and says what is missing', async 
   assert.equal(pickModel({ config: resolveConfig({ saved: { ai: { provider: 'forge' } } }), env: {}, saved, chat: async () => ({}) }).live, true);
   assert.equal(pickModel({ config: resolveConfig({ saved: { ai: { provider: 'none' } } }), env: {}, saved }).live, false);
 });
+
+test('an admin can send every check to the model instead of reusing saved answers, once a model is connected', async () => {
+  const { pickModel } = await import('./pick.js');
+  const { resolveConfig } = await import('../config.js');
+  const saved = recordedModel({ [requestKey(ask)]: 'saved' });
+  const fetch = async () => reply(200, { choices: [{ message: { content: 'live' } }] });
+  const answer = (savedAnswers, env) => pickModel({ config: resolveConfig({ env: { DRIFT_AI_PROVIDER: 'groq' }, saved: { demo: { savedAnswers } } }), env, saved, fetch }).model(ask);
+  assert.equal(await answer(undefined, { GROQ_API_KEY: 'k' }), 'saved', 'on unless switched off');
+  assert.equal(await answer(false, { GROQ_API_KEY: 'k' }), 'live');
+  assert.equal(await answer(false, {}), 'saved', 'without a model, the demo still works');
+});

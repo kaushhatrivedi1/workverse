@@ -7,6 +7,7 @@ import { invoke } from '@forge/bridge';
 const card = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.300' });
 const THEMES = [{ label: 'Tempe × Sydney', value: 'fusion' }, { label: 'Tempe, US', value: 'us' }, { label: 'Sydney, AU', value: 'au' }, { label: 'Night', value: 'night' }];
 const STYLES = [{ label: 'Realistic', value: 'real' }, { label: 'Blocks', value: 'blocks' }];
+const SAVED = [{ label: 'Reuse its saved answers (instant, works without a key)', value: true }, { label: 'Ask the AI model every time', value: false }];
 const LEVELS = [{ label: 'Low and above (show everything)', value: 'low' }, { label: 'Medium and above', value: 'medium' }, { label: 'High only (fewest false alarms)', value: 'high' }];
 
 function App() {
@@ -14,7 +15,7 @@ function App() {
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState(null);
-  const load = d => { setData(d); setDraft({ provider: d.config.ai.provider, model: d.config.ai.model, minConfidence: d.config.findings.minConfidence, countFrom: d.config.score.countFrom, theme: d.config.city.theme, style: d.config.city.style, hourlyRate: String(d.config.cost.hourlyRate), lateFactor: String(d.config.cost.lateFactor) }); };
+  const load = d => { setData(d); setDraft({ provider: d.config.ai.provider, model: d.config.ai.model, savedAnswers: d.config.demo.savedAnswers, minConfidence: d.config.findings.minConfidence, countFrom: d.config.score.countFrom, theme: d.config.city.theme, style: d.config.city.style, hourlyRate: String(d.config.cost.hourlyRate), lateFactor: String(d.config.cost.lateFactor) }); };
   useEffect(() => { invoke('settings').then(load, e => setNote({ appearance: 'error', text: e.message })); }, []);
   if (!data || !draft) return note ? <SectionMessage appearance="error"><Text>{note.text}</Text></SectionMessage> : <Spinner label="Loading" />;
 
@@ -27,6 +28,7 @@ function App() {
   };
   const save = () => run('saveSettings', {
     ai: { provider: draft.provider, model: draft.model.trim() === provider.model ? '' : draft.model.trim() },
+    demo: { savedAnswers: draft.savedAnswers },
     findings: { minConfidence: draft.minConfidence }, score: { countFrom: draft.countFrom }, city: { theme: draft.theme, style: draft.style },
     cost: { hourlyRate: Number(draft.hourlyRate), lateFactor: Number(draft.lateFactor) },
   });
@@ -46,7 +48,9 @@ function App() {
             <Heading size="medium">AI model</Heading>
             <Lozenge appearance={data.live ? 'success' : 'moved'} isBold>{data.live ? 'Connected' : 'Demo answers only'}</Lozenge>
           </Inline>
-          <Text>The demo project always uses saved answers, so it is instant. Everything else goes to the provider chosen here.</Text>
+          <Text>Pages and tickets are always read from Confluence and Jira. This chooses who answers the questions about them.</Text>
+          <Label labelFor="saved">Demo text nobody has edited</Label>
+          <Select inputId="saved" options={SAVED} value={SAVED.find(o => o.value === draft.savedAnswers)} onChange={o => set('savedAnswers', o.value)} />
           {data.problem && <SectionMessage appearance="warning"><Text>{data.problem}</Text></SectionMessage>}
           <Label labelFor="provider">Provider</Label>
           <Select inputId="provider" options={opt(data.providers)} value={opt(data.providers).find(o => o.value === draft.provider)} onChange={o => { set('provider', o.value); set('model', data.providers.find(p => p.id === o.value).model); }} />
