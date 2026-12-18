@@ -8,6 +8,7 @@ import { analyze } from '../brain/agent.js';
 import { demoTickets } from '../brain/demo.js';
 import { fetchJsmTickets, jsmConfigured, applyIncident } from './jsm.js';
 import { labelRooms, visionConfigured } from './vision.js';
+import { fileName as safe, refuse, scanPatch } from './guard.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 loadEnv(path.join(root, '.env'));
@@ -17,11 +18,14 @@ fs.mkdirSync(sitesDir, { recursive: true });
 // demo clock: the story's "now" is when the server started, so live incidents are always live
 const DEMO_NOW = Date.now();
 
-const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
-const readBody = req => new Promise((ok, fail) => { let b = ''; req.on('data', c => (b += c)); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { fail(e); } }); });
-const safe = s => String(s).replace(/[^a-z0-9.-]/gi, '');
-const siteFile = id => path.join(sitesDir, `${id.replace(/[^a-z0-9-]/gi, '')}.json`);
-const loadSite = id => JSON.parse(fs.readFileSync(siteFile(id), 'utf8'));
+const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
+const MAX_BODY = 40e6; // a building with its floor plans
+const readBody = req => new Promise((ok, fail) => { let b = ''; req.on('error', fail); req.on('data', c => { b += c; if (b.length > MAX_BODY) { fail(Object.assign(new Error('That is too big.'), { status: 413 })); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { fail(e); } }); });
+const siteFile = id => path.join(sitesDir, `${safe(id).replace(/\./g, '')}.json`);
+const loadSite = id => {
+  if (!fs.existsSync(siteFile(id))) throw Object.assign(new Error('No building with that id.'), { status: 404 });
+  return JSON.parse(fs.readFileSync(siteFile(id), 'utf8'));
+};
 
 async function tickets(site) {
   if (jsmConfigured()) return { source: 'jsm', now: Date.now(), tickets: await fetchJsmTickets() };
@@ -61,7 +65,12 @@ const routes = {
   'POST /api/jsm/apply': async (q, body) => applyIncident(body),
 };
 
-http.createServer(async (req, res) => {
+// what a page gets to know about an error: our own messages, not file paths or stack traces
+const failed = (res, e) => { console.error(e); json(res, e.status ?? 500, { error: e.status ? e.message : 'Something went wrong. The server log says what.' }); };
+
+async function handle(req, res) {
+  const no = refuse(req);
+  if (no) return json(res, 403, { error: no });
   const url = new URL(req.url, 'http://x');
   if (req.method === 'GET' && url.pathname === '/api/plan') {
     const file = path.join(sitesDir, `${safe(url.searchParams.get('site'))}-plans`, safe(url.searchParams.get('p')));
@@ -72,7 +81,7 @@ http.createServer(async (req, res) => {
   // phone room scans: raw file upload, stored next to the site, placement kept in site.scans
   const SCAN_TYPES = { glb: 'model/gltf-binary', gltf: 'model/gltf+json', obj: 'text/plain', usdz: 'model/vnd.usdz+zip', ply: 'application/octet-stream' };
   if (url.pathname === '/api/scan') {
-    const site = safe(url.searchParams.get('site')), room = safe(url.searchParams.get('room'));
+    const site = safe(url.searchParams.get('site'));
     const dir = path.join(sitesDir, `${site}-scans`);
     try {
       if (req.method === 'GET') {
@@ -81,8 +90,9 @@ http.createServer(async (req, res) => {
         res.writeHead(200, { 'content-type': SCAN_TYPES[file.split('.').pop()] ?? 'application/octet-stream' });
         return fs.createReadStream(file).pipe(res);
       }
+      const room = safe(url.searchParams.get('room'));
       const s = loadSite(site);
-      s.scans ??= {};
+      s.scans = Object.assign(Object.create(null), s.scans); // a room can't be named after something built in
       if (req.method === 'POST') {
         const ext = safe(url.searchParams.get('ext')).toLowerCase();
         if (!SCAN_TYPES[ext]) return json(res, 400, { error: `Unsupported scan type .${ext}. Use USDZ, GLB, glTF, OBJ or PLY.` });
@@ -96,23 +106,22 @@ http.createServer(async (req, res) => {
       } else if (req.method === 'PATCH') {
         const body = await readBody(req);
         if (!s.scans[room]) return json(res, 404, { error: 'no scan' });
-        Object.assign(s.scans[room], body.remove ? {} : body);
-        if (body.remove) { fs.rmSync(path.join(dir, s.scans[room].file), { force: true }); delete s.scans[room]; }
+        if (body.remove) { fs.rmSync(path.join(dir, safe(s.scans[room].file)), { force: true }); delete s.scans[room]; } else Object.assign(s.scans[room], scanPatch(body));
       }
       fs.writeFileSync(siteFile(site), JSON.stringify(s));
       return json(res, 200, { scans: s.scans });
-    } catch (e) { console.error(e); return json(res, 500, { error: e.message }); }
+    } catch (e) { return failed(res, e); }
   }
   const handler = routes[`${req.method} ${url.pathname}`];
   if (!handler) return json(res, 404, { error: 'not found' });
   try {
     const body = req.method === 'GET' ? {} : await readBody(req);
     json(res, 200, await handler(url.searchParams, body));
-  } catch (e) {
-    console.error(e);
-    json(res, e.status ?? 500, { error: e.message });
-  }
-}).listen(PORT, () => console.log(`workverse api on http://localhost:${PORT} · tickets from ${jsmConfigured() ? 'JSM' : 'demo generator'} · vision ${visionConfigured() ? 'on' : 'off (local extraction only)'}`));
+  } catch (e) { failed(res, e); }
+}
+
+// 127.0.0.1: only this computer, not everyone on the same Wi-Fi
+http.createServer((req, res) => handle(req, res).catch(e => failed(res, e))).listen(PORT, '127.0.0.1', () => console.log(`workverse api on http://localhost:${PORT} · tickets from ${jsmConfigured() ? 'JSM' : 'demo generator'} · vision ${visionConfigured() ? 'on' : 'off (local extraction only)'}`));
 
 function loadEnv(file) {
   if (!fs.existsSync(file)) return;

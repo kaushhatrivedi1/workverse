@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "pretest": "cd forge-app && npm run -s sync",
-    "test": "node --test \"brain/**/*.test.js\" \"forge-app/src/**/*.test.js\" \"eval/**/*.test.mjs\"",
+    "test": "node --test \"brain/**/*.test.js\" \"server/**/*.test.js\" \"forge-app/src/**/*.test.js\" \"eval/**/*.test.mjs\"",
     "dryrun": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON eval/dry-run.mjs",
     "evaluate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON eval/evaluate.mjs",
     "server": "node --watch-path=server --watch-path=brain server/index.js",

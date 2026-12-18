@@ -64,6 +64,8 @@ export async function startRoute() {
 
 // Opens a link: through Jira's router inside Forge (plain links are blocked there), a new tab otherwise
 export async function openLink(url) {
+  // addresses come from Jira and Confluence text people can edit: only ever open a web page
+  if (!/^(https?:\/\/|\/(?!\/))/i.test(String(url))) return;
   if (!FORGE) { window.open(url, '_blank', 'noopener'); return; }
   bridge ??= await import('@forge/bridge');
   return bridge.router.open(url);

@@ -11,6 +11,8 @@ const SPECIAL = /^(owner|lead|area)-/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const day = 864e5;
 const isoDay = t => new Date(t).toISOString().slice(0, 10);
+// a link typed into a description opens from our pages only if it stays on this site
+const onSite = (url, base) => (base && url?.startsWith(`${base}/`) ? url : null);
 const quote = k => `"${String(k).replace(/["\\]/g, '')}"`;
 
 /**
@@ -49,9 +51,14 @@ export async function readCompany({ jira, confluence, setup, today = isoDay(Date
   const teamPages = Object.values(setup.teamPages ?? {});
   const opened = await confluence.pages(teamPages);
   if (!opened.length) throw new Error("Can't open any of the team pages. They may have been deleted, or you may not have access to them.");
-  const { teams, people } = readRoster(opened.map(p => p.adf));
+  const roster = readRoster(opened.map(p => p.adf));
+  if (!roster.teams.length) throw new Error('The team pages name no Jira project.');
+  // a project counts only for someone who can open it in Jira as well: Jira refuses a whole search that names one they can't
+  const inJira = await Promise.all(roster.teams.map(t => jira.project(t.key)));
+  const teams = roster.teams.filter((_, i) => inJira[i]);
+  if (!teams.length) throw new Error("You don't have access to any of this client's Jira projects. Ask a Jira admin to add you to one.");
   const projects = teams.map(t => t.key);
-  if (!projects.length) throw new Error('The team pages name no Jira project.');
+  const people = roster.people.filter(p => teams.some(t => t.id === p.team));
 
   // who a ticket belongs to: the assignee when the roster knows them, otherwise the owner label the demo uses
   const byAccount = new Map(people.filter(p => p.jiraUser).map(p => [p.jiraUser.toLowerCase(), p.id]));
@@ -102,7 +109,7 @@ export async function readCompany({ jira, confluence, setup, today = isoDay(Date
       stories: kids.length, done: kids.filter(wasBuilt).length, points: kids.reduce((a, k) => a + pointsOf(k), 0),
       github: { repo: t.repo ?? team?.repo ?? null, issue: t.issue, title: `Release branch for ${e.key} ${f.summary}`, url: null },
       branch: t.branch ?? `release/${e.key.toLowerCase()}`, prs: t.prs ?? 0,
-      confluence: { pageId: t.specPageId, space: setup.spaces?.[f.project.key]?.key ?? '', title: page?.title ?? null, headings: page?.adf ? headingsOf(page.adf) : [], url: page?.url ?? t.specUrl ?? null },
+      confluence: { pageId: t.specPageId, space: setup.spaces?.[f.project.key]?.key ?? '', title: page?.title ?? null, headings: page?.adf ? headingsOf(page.adf) : [], url: page?.url ?? onSite(t.specUrl, setup.baseUrl) },
       dependsOn: (f.issuelinks ?? []).filter(l => l.type?.name === 'Blocks' && l.inwardIssue).map(l => l.inwardIssue.key),
       url: setup.baseUrl ? `${setup.baseUrl}/browse/${e.key}` : null,
       planned: f.labels.includes(PLAN_LABEL),

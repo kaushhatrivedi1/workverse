@@ -63,17 +63,19 @@ export function linkedSection(page, id) {
 const asTicket = (issue, site) => ({ key: issue.key, summary: issue.summary, lines: adfLines(issue.adf), url: `${site}/browse/${issue.key}` });
 export const asTickets = (issues, pageUrl) => issues.sort((a, b) => issueNumber(a.key) - issueNumber(b.key)).map(i => asTicket(i, new URL(pageUrl).origin)); // Jira and Confluence share a site
 
-// what meetings have decided about these tickets, leaving out anything the PM dismissed
+// what meetings have decided about these tickets, leaving out anything the PM dismissed, and the pages that say so
 async function decisionsFor(keys, store) {
   const about = (await store.allDecisions()).filter(d => d.kind === 'decision' && d.findings.some(f => keys.includes(f.issueKey)));
-  if (!about.length) return [];
+  if (!about.length) return { decisions: [], basis: [] };
   const dismissed = new Set((await Promise.all(keys.map(k => store.findingsForIssue(k)))).flat().filter(f => f.status === 'dismissed').map(f => f.id));
-  return about.filter(d => d.findings.some(f => keys.includes(f.issueKey) && !dismissed.has(f.id))).map(d => d.text);
+  const used = about.filter(d => d.findings.some(f => keys.includes(f.issueKey) && !dismissed.has(f.id)));
+  return { decisions: used.map(d => d.text), basis: [...new Set(used.map(d => d.pageId).filter(Boolean))] };
 }
 
 /**
  * Runs both AI checks on one section and the tickets linked to it, and saves what they find. One check failing
- * doesn't lose the other's results.
+ * doesn't lose the other's results. When a person runs it, tickets they can't open aren't checked, and keep the gaps
+ * they have.
  * @returns {Promise<Error[]>} what went wrong, if anything
  */
 export async function checkSpecSection({ page, section, first, jira, store, model }) {
@@ -81,7 +83,8 @@ export async function checkSpecSection({ page, section, first, jira, store, mode
     .sort((a, b) => (b === first) - (a === first) || issueNumber(a) - issueNumber(b)).slice(0, MAX_TICKETS);
   const issues = (await Promise.all(keys.map(k => jira.issue(k).catch(skipUnreadable)))).filter(Boolean);
   const tickets = asTickets(issues, page.url); // always in the same order, which keeps the prompt the same each time
-  const decisions = await decisionsFor(tickets.map(t => t.key), store);
+  const { decisions, basis } = await decisionsFor(tickets.map(t => t.key), store);
+  const unread = new Set(keys.filter(k => !tickets.some(t => t.key === k)));
   const { idOf } = matchLines(await store.listForPage('line', page.id), adfLines(page.adf));
 
   const checks = [
@@ -93,7 +96,10 @@ export async function checkSpecSection({ page, section, first, jira, store, mode
   for (const [i, r] of results.entries()) {
     if (r.status === 'rejected') { errors.push(r.reason); continue; }
     if (r.value.dropped.length) console.log(`Dropped ${r.value.dropped.length} answers for "${section.heading}": ${r.value.dropped.join('; ')}`);
-    await store.replaceFindings(checks[i][0](page.id, section.id), r.value.findings);
+    const scope = checks[i][0](page.id, section.id);
+    const kept = unread.size ? (await store.findingsForScope(scope)).filter(f => unread.has(f.issueKey)) : [];
+    // the check was told what meetings decided, so its words can repeat them: say which pages that came from
+    await store.replaceFindings(scope, [...kept, ...r.value.findings.map(f => (basis.length ? { ...f, basis } : f))]);
   }
   return errors;
 }
@@ -109,7 +115,7 @@ export async function analyseTicket({ issueKey, jira, confluence, store, model }
   const pages = new Map();
   for (const link of await store.linksForIssue(issueKey)) {
     const page = await confluence.page(link.pageId).catch(skipUnreadable);
-    if (!page) { problems.add(`"${link.pageTitle}" was deleted, or you don't have access to it. Link this ticket to another page.`); continue; }
+    if (!page) { problems.add("A page this ticket is linked to was deleted, or you don't have access to it, so it wasn't checked."); continue; }
     pages.set(page.id, page);
     const section = linkedSection(page, link.sectionId);
     if (!section) { problems.add(`"${link.heading}" is no longer on the page "${page.title}". Link this ticket again.`); continue; }

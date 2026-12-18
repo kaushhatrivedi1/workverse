@@ -57,7 +57,7 @@ export async function applyAnswers({ sent, answers, store, now = new Date() }) {
   for (const { ref, answer } of answers) {
     const q = byRef.get(ref);
     if (!q) continue;
-    const updated = await store.answerFinding(q.issueKey, q.id, { text: answer, at: now.toISOString() });
+    const updated = await store.answerFinding(q.issueKey, q.id, { text: answer, at: now.toISOString(), ...(sent.pageId ? { pageId: String(sent.pageId) } : {}) });
     if (updated) changed.push(updated);
   }
   return changed;

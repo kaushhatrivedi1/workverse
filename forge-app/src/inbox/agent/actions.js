@@ -1,8 +1,8 @@
 // The Rovo agent's actions. The GET ones only read. Approve and dismiss are UPDATE actions, so Rovo shows the person
 // a Confirm button before they run: that click is the approval. Everything runs as the person asking.
-import { pageOf, readablePages } from '../../drift/access.js';
 import { explainTicket, listGaps, recentGaps } from '../../drift/ask.js';
 import { approve, DecisionError, dismiss } from '../../drift/decide.js';
+import { mustEdit, seen } from '../review.js';
 import { confluence, jira, needsAccess, store } from '../shared.js';
 
 const TICKET = /^[A-Z][A-Z0-9_]*-\d+$/;
@@ -40,7 +40,7 @@ export const driftWhatsNew = ({ projectKey, hours, context }) => answer("What's 
   const project = await projectFor(projectKey, context);
   if (!project) return WHICH_PROJECT;
   const h = Math.min(24 * 14, Math.max(1, Number(hours) || 24));
-  return recentGaps({ projectKey: project, hours: h, confluence: confluence(), store });
+  return recentGaps({ projectKey: project, hours: h, jira: jira(), confluence: confluence(), store });
 });
 
 // the gap the chat means, if this person may see it
@@ -49,8 +49,7 @@ async function gapFor(ticketKey, gapId) {
   const id = String(gapId ?? '').trim();
   if (!issueKey || !id) throw new DecisionError('Which gap? Call explain-ticket or whats-new first and use the gapId it returns.');
   const finding = await store.getFinding(issueKey, id);
-  const visible = finding && (!pageOf(finding) || (await readablePages([pageOf(finding)], confluence())).size > 0);
-  if (!visible) throw new DecisionError(`There is no open gap ${id} on ${issueKey}. Call explain-ticket to see the current ones.`);
+  if (!finding || !(await seen([finding])).shown.length) throw new DecisionError(`There is no open gap ${id} on ${issueKey}. Call explain-ticket to see the current ones.`);
   return { issueKey, id, finding };
 }
 
@@ -66,6 +65,7 @@ export const driftApproveGap = (payload, request) => answer('Approve gap', async
 
 export const driftDismissGap = (payload, request) => answer('Dismiss gap', async () => {
   const { issueKey, id } = await gapFor(payload.ticketKey, payload.gapId);
+  await mustEdit(issueKey);
   await dismiss({ issueKey, id, accountId: who(payload, request), store });
   return { done: `Dismissed. Nothing was written to ${issueKey}, and this gap won't come back when the ticket is checked again.` };
 });

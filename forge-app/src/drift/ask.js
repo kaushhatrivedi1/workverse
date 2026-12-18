@@ -1,6 +1,6 @@
 // Answers questions about the saved findings, for the Rovo agent. Calls no AI model: Rovo does the talking.
 // `jira` and `confluence` must be the person asking, because what they can open decides what they are told.
-import { pageOf, readablePages } from './access.js';
+import { seenBy } from './access.js';
 import { watchedPages } from './watch.js';
 import { hoursSaved, savings } from './cost.js';
 
@@ -23,23 +23,22 @@ const gap = f => ({
 
 const check = p => ({ page: p.title, link: p.url, lastChecked: p.state === 'done' ? p.at : null, ...(p.state === 'done' ? (p.warning ? { problem: p.warning } : {}) : { problem: p.error ?? 'Not checked yet, or a check is still running.' }) });
 
-// Links, findings and page checks for one project, without anything from a page this person can't open
-async function visible({ projectKey, confluence, store }) {
+// Links, findings and page checks for one project, without anything from a ticket or page this person can't open
+async function visible({ projectKey, jira, confluence, store }) {
   const [links, findings, pages] = await Promise.all([store.linksForProject(projectKey), store.findingsForProject(projectKey), watchedPages(store, projectKey)]);
   const open = findings.filter(f => f.status === 'open');
-  const can = await readablePages([...links.map(l => l.pageId), ...pages.map(p => p.pageId), ...open.map(pageOf)], confluence);
-  const shown = f => !pageOf(f) || can.has(pageOf(f));
-  return { links, open: open.filter(shown), seesAll: open.every(shown) && links.every(l => can.has(l.pageId)), canOpen: l => can.has(l.pageId), checks: pages.filter(p => can.has(p.pageId)).map(check) };
+  const can = await seenBy({ jira, confluence }, open, { pageIds: [...links, ...pages].map(x => x.pageId) });
+  return { links, open: can.shown, seesAll: can.shown.length === open.length && links.every(l => can.canOpen(l.pageId)), canOpen: l => can.canOpen(l.pageId), checks: pages.filter(p => can.canOpen(p.pageId)).map(check) };
 }
 
-const PARTIAL = "Some results are left out because they come from Confluence pages you can't open.";
+const PARTIAL = "Some results are left out because they come from tickets or Confluence pages you can't open.";
 
 /** What a project's unfinished tickets leave open: those in the active sprint, or all of them when there is none. */
 export async function listGaps({ projectKey, jira, confluence, store }) {
   // Jira answers 400 when the site has no sprints at all
   const inSprint = await jira.unfinished(projectKey, { inSprint: true }).catch(e => { if (e.status === 400) return []; throw e; });
   const tickets = inSprint.length ? inSprint : await jira.unfinished(projectKey);
-  const { links, open, seesAll, checks } = await visible({ projectKey, confluence, store });
+  const { links, open, seesAll, checks } = await visible({ projectKey, jira, confluence, store });
 
   const keys = new Set(tickets.map(t => t.key));
   const gaps = open.filter(f => keys.has(f.issueKey)).sort((a, b) => URGENT.indexOf(a.type) - URGENT.indexOf(b.type));
@@ -65,7 +64,7 @@ export async function listGaps({ projectKey, jira, confluence, store }) {
 /** Everything known about one ticket. */
 export async function explainTicket({ issueKey, jira, confluence, store }) {
   const ticket = await jira.issue(issueKey); // also proves this person can see it
-  const { links, open, seesAll, canOpen, checks } = await visible({ projectKey: projectOf(issueKey), confluence, store });
+  const { links, open, seesAll, canOpen, checks } = await visible({ projectKey: projectOf(issueKey), jira, confluence, store });
   const mine = links.filter(l => l.issueKey === issueKey);
   return {
     key: ticket.key, summary: ticket.summary,
@@ -80,8 +79,10 @@ export async function explainTicket({ issueKey, jira, confluence, store }) {
 const HOUR = 36e5;
 
 /** Gaps found recently, newest first: what a meeting or a page edit just changed, and what to ask the client now. */
-export async function recentGaps({ projectKey, hours = 24, confluence, store, now = Date.now() }) {
-  const { open, seesAll, checks } = await visible({ projectKey, confluence, store });
+export async function recentGaps({ projectKey, hours = 24, jira, confluence, store, now = Date.now() }) {
+  // the other questions ask Jira about the project first; this one only reads the app's storage
+  if (!(await jira.canBrowse(projectKey))) throw Object.assign(new Error(`No access to ${projectKey}`), { status: 404 });
+  const { open, seesAll, checks } = await visible({ projectKey, jira, confluence, store });
   const since = now - hours * HOUR;
   const fresh = open.filter(f => Date.parse(f.createdAt) >= since)
     .sort((a, b) => URGENT.indexOf(a.type) - URGENT.indexOf(b.type) || b.createdAt.localeCompare(a.createdAt));

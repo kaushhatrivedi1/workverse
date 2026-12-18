@@ -30,7 +30,18 @@ export default function SiteLoader({ reason, onLoaded }) {
   }
 
   if (!choices) return <Shell active="site" standalone><div className="boot"><div className="boot-mark" /><span>{error ?? 'Checking Jira…'}</span></div></Shell>;
-  const { desk, admin } = choices;
+  if (!choices.admin) {
+    return (
+      <Shell active="site" standalone>
+        <div className="empty-hero loader">
+          <p className="eyebrow">Site</p>
+          <h2>There is no building here for you.</h2>
+          <p>Either none has been loaded, or you don't have access to the service project its tickets come from. Ask a Jira admin.</p>
+        </div>
+      </Shell>
+    );
+  }
+  const { desk } = choices;
   const loaded = progress?.complete; // the building was loaded before, so something else is wrong: say what
   return (
     <Shell active="site" standalone>
@@ -47,9 +58,7 @@ export default function SiteLoader({ reason, onLoaded }) {
           </div>
         )}
         {error && <p className="error-text">{error}</p>}
-        {!loaded && (admin
-          ? <button className="btn big" onClick={load} disabled={busy || !desk.exists}>{busy ? 'Loading…' : progress?.made ? 'Carry on loading' : 'Load the sample building'}</button>
-          : <p className="muted">Only a Jira admin can load it. Ask one to open this page.</p>)}
+        {!loaded && <button className="btn big" onClick={load} disabled={busy || !desk.exists}>{busy ? 'Loading…' : progress?.made ? 'Carry on loading' : 'Load the sample building'}</button>}
         <span className="muted small">Takes about a minute and writes 72 Jira issues, labelled workverse-demo. You can also <a href="#build">add your own building</a> from its floor plans.</span>
       </div>
     </Shell>

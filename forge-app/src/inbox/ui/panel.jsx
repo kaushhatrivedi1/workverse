@@ -17,7 +17,7 @@ function App() {
     setBusy(name); setError(null);
     try {
       const r = await call(name, payload);
-      setData({ links: r.links, findings: r.findings });
+      setData({ links: r.links, hiddenLinks: r.hiddenLinks, findings: r.findings });
       setChecked(name === 'analyse' ? { problems: r.problems } : null);
       setAdding(false);
     } catch (e) { setError(e.message || 'Something went wrong. Try again.'); }
@@ -26,7 +26,7 @@ function App() {
   useEffect(() => { run('panel'); }, []);
 
   if (!data) return error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : <Spinner label="Loading" />;
-  const { links, findings } = data;
+  const { links, hiddenLinks, findings } = data;
   const linked = links.length > 0;
 
   return (
@@ -40,6 +40,7 @@ function App() {
           <Button appearance="subtle" spacing="compact" isDisabled={Boolean(busy)} onClick={() => run('unlink', { pageId: l.pageId, section: l.sectionId })}>Unlink</Button>
         </Inline>
       ))}
+      {hiddenLinks > 0 && <Text>{links.length ? 'This ticket is also linked to a spec' : 'This ticket is linked to a spec'} you can't open, so its findings aren't shown.</Text>}
       {(!linked || adding) && <LinkPicker suggest={!linked} busy={busy === 'link'} onLink={p => run('link', p)} onCancel={linked ? () => setAdding(false) : null} />}
 
       {linked && !adding && (

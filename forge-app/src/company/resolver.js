@@ -4,6 +4,7 @@
 import api from '@forge/api';
 import { kvsBackend } from '../drift/kvs-backend.js';
 import { atLeast } from '../drift/config.js';
+import { seen } from '../inbox/review.js';
 import { config, needsAccess, store } from '../inbox/shared.js';
 import { queueCheck } from '../inbox/watcher.js';
 import { companyConfluence, companyJira } from './atlassian.js';
@@ -51,18 +52,20 @@ export function defineCompany(resolver, site) {
     const [company, cfg, lists] = await Promise.all([
       readCompany({ jira: jira(), confluence: confluence(), setup }), config(), Promise.all(setup.projects.map(k => store.findingsForProject(k))),
     ]);
-    return { company: withGaps(company, lists.flat().filter(f => f.status === 'open' && atLeast(f.confidence, cfg.findings.minConfidence))) };
+    const open = lists.flat().filter(f => f.status === 'open' && atLeast(f.confidence, cfg.findings.minConfidence));
+    return { company: withGaps(company, (await seen(open)).shown) };
   }));
 
   // what loading needs: a Jira project and a Confluence space for each of the client's projects, and a Jira admin
   resolver.define('companyChoices', safely(async () => {
     const seed = seedCompany();
     const j = jira();
-    const [admin, found, spaces, state] = await Promise.all([
-      j.isAdmin(), Promise.all(seed.teams.map(t => j.project(t.project))), confluence().spaces(), loadState(kvsBackend),
+    if (!(await j.isAdmin())) return { admin: false }; // which projects a client has is not for everyone to know
+    const [found, spaces, state] = await Promise.all([
+      Promise.all(seed.teams.map(t => j.project(t.project))), confluence().spaces(), loadState(kvsBackend),
     ]);
     return {
-      client: seed.name, admin, progress: state ? progressOf(state, seed) : null,
+      client: seed.name, admin: true, progress: state ? progressOf(state, seed) : null,
       projects: seed.teams.map((t, i) => ({ name: t.name, key: t.project, space: t.space, about: t.about, exists: Boolean(found[i]), spaceExists: spaces.some(s => s.key?.toUpperCase() === t.project) })),
     };
   }));
@@ -75,8 +78,9 @@ export function defineCompany(resolver, site) {
   // Site: the client's office and its help desk
   resolver.define('siteChoices', safely(async () => {
     const j = jira();
-    const [admin, found, state] = await Promise.all([j.isAdmin(), j.project(DESK.key), siteState(kvsBackend)]);
-    return { admin, desk: { ...DESK, exists: Boolean(found) }, progress: state ? siteProgress(state) : null };
+    if (!(await j.isAdmin())) return { admin: false };
+    const [found, state] = await Promise.all([j.project(DESK.key), siteState(kvsBackend)]);
+    return { admin: true, desk: { ...DESK, exists: Boolean(found) }, progress: state ? siteProgress(state) : null };
   }));
   resolver.define('loadSampleSite', safely(async () => {
     await adminOnly();

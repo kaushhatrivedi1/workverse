@@ -8,7 +8,7 @@ import { createStore } from './store.js';
 const refuse = status => { throw Object.assign(new Error('no'), { status }); };
 
 // Two tickets linked to a spec, one linked to a page only some people can open, and one with no spec
-async function site({ sprint = [], canOpen = ['1', '2', '3'], noSprints = false } = {}) {
+async function site({ sprint = [], canOpen = ['1', '2', '3'], noSprints = false, keys = ['AC-1', 'AC-2', 'AC-3', 'AC-4'], browse = true } = {}) {
   const store = createStore(memoryBackend());
   const link = (issueKey, pageId) => store.saveLink({ issueKey, pageId, pageTitle: `Page ${pageId}`, pageUrl: `https://x/${pageId}`, spaceId: '7', heading: 'Export', sectionId: 'export' });
   await Promise.all([link('AC-1', '1'), link('AC-2', '1'), link('AC-3', '2'), link('ACE-1', '1')]);
@@ -25,8 +25,9 @@ async function site({ sprint = [], canOpen = ['1', '2', '3'], noSprints = false 
   await add('spec_mismatch', 'ACE-1', '1');
   await store.savePage({ pageId: '1', title: 'Page 1', url: 'https://x/1', spaceId: '7', kind: 'spec', state: 'done', at: '2026-12-12T00:00:00Z' });
   await store.savePage({ pageId: '3', title: 'Call', url: 'https://x/3', spaceId: '7', kind: 'meeting', state: 'failed', at: '2026-12-12T00:00:00Z', error: 'It broke.' });
-  const keys = ['AC-1', 'AC-2', 'AC-3', 'AC-4'];
   const jira = {
+    issues: async wanted => wanted.filter(k => keys.includes(k)).map(key => ({ key, summary: `Ticket ${key}` })),
+    canBrowse: async () => browse,
     issue: async key => (keys.includes(key) ? { key, summary: `Ticket ${key}` } : refuse(404)),
     unfinished: async (_, { inSprint } = {}) => {
       if (inSprint && noSprints) refuse(400);
@@ -75,6 +76,19 @@ test('nothing from a page the person cannot open is passed on', async () => {
   assert.deepEqual([one.linkedSpecs, one.gaps], [[], []]);
   assert.equal(one.warning, undefined); // it does have a spec
   assert.match(one.note, /can't open/);
+});
+
+test('nothing about a ticket the person cannot open is passed on, even when they can read its spec', async () => {
+  const { app } = await site({ keys: ['AC-2'] });
+  const fresh = await recentGaps({ projectKey: 'AC', hours: 24, ...app });
+  assert.deepEqual(fresh.tickets, ['AC-2']);
+  assert.ok(!/AC-1|AC-3|Which format/.test(JSON.stringify(fresh)));
+  assert.match(fresh.note ?? '', /can't open/);
+});
+
+test('a project the person cannot open answers like one that does not exist', async () => {
+  const { app } = await site({ browse: false });
+  await assert.rejects(recentGaps({ projectKey: 'AC', ...app }), e => e.status === 404);
 });
 
 test('an outage is an error, not an empty answer', async () => {

@@ -32,6 +32,15 @@ export default function CompanyLoader() {
   }
 
   if (!choices) return <div className="boot"><div className="boot-mark" /><span>{error ?? 'Checking Jira and Confluence…'}</span></div>;
+  if (!choices.admin) {
+    return (
+      <div className="empty-hero loader">
+        <p className="eyebrow">Nothing here yet</p>
+        <h2>Workverse has no projects loaded.</h2>
+        <p>Only a Jira admin can load them. Ask one to open this page.</p>
+      </div>
+    );
+  }
   const missing = choices.projects.filter(p => !p.exists || !p.spaceExists);
   const started = progress && !progress.complete && progress.made > 0;
   return (
@@ -59,11 +68,9 @@ export default function CompanyLoader() {
         </div>
       )}
       {error && <p className="error-text">{error}</p>}
-      {choices.admin ? (
-        <button className="btn big" onClick={load} disabled={busy || missing.length > 0}>
-          {busy ? 'Loading…' : started ? 'Carry on loading' : `Load ${choices.client}`}
-        </button>
-      ) : <p className="muted">Only a Jira admin can load it. Ask one to open this page.</p>}
+      <button className="btn big" onClick={load} disabled={busy || missing.length > 0}>
+        {busy ? 'Loading…' : started ? 'Carry on loading' : `Load ${choices.client}`}
+      </button>
       <span className="muted small">Takes a few minutes. Writes about 380 Jira issues, labelled workverse-demo, and 48 Confluence pages. Then Drift checks each project, which makes about 50 AI calls.</span>
     </div>
   );

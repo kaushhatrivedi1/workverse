@@ -10,16 +10,10 @@ import recordings from '../drift/llm/recordings.js';
 import { createStore } from '../drift/store.js';
 
 export const store = createStore(kvsBackend);
-// Drift's settings: defaults, then Forge variables, then what an admin saved. Read again at most once a minute.
-const CONFIG_KEY = 'drift:config';
-let cached = null;
-export async function config({ fresh = false } = {}) {
-  if (!fresh && cached && Date.now() - cached.at < 60_000) return cached.value;
-  const value = resolveConfig({ env: process.env, saved: (await store.getConfig?.()) ?? {} });
-  cached = { at: Date.now(), value };
-  return value;
-}
-export async function saveConfig(saved) { await store.setConfig(saved); return config({ fresh: true }); }
+// Drift's settings: defaults, then Forge variables, then what an admin saved. Read from storage every time: one running
+// copy of the app can serve several customers' sites, so nothing about a site may stay in memory between calls.
+export const config = async () => resolveConfig({ env: process.env, saved: (await store.getConfig()) ?? {} });
+export async function saveConfig(saved) { await store.setConfig(saved); return config(); }
 
 // Atlassian's AI is loaded only when it is the chosen provider
 let forgeChat;

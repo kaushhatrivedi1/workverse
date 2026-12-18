@@ -7,6 +7,16 @@ import { analyze, pin, indexSite } from './brain/agent.js';
 import { adfText, withSeedTimes } from './jira-text.js';
 import { specCity } from './inbox/city-resolver.js';
 import { defineCompany } from './company/resolver.js';
+import { checkBuilding, planKeyOf, projectKeyOf, siteAccess, siteIdOf } from './site-access.js';
+
+// Every Jira call here runs as the person using the page or asking the agent, so Jira applies their own permissions
+const asPerson = (path, init) => api.asUser().requestJira(path, init);
+const access = siteAccess(asPerson);
+// a write Jira refuses must not look like it worked
+async function send(path, method, body, what) {
+  const res = await asPerson(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${what} failed (${res.status}). You may not have permission to do this in Jira.`);
+}
 
 const CHUNK = 200_000; // KVS values are capped at 240 KiB
 
@@ -27,7 +37,9 @@ async function getBig(key) {
 async function settings() { return (await kvs.get('settings')) ?? { projectKey: null, siteId: null }; }
 
 async function loadSite(id) {
-  const s = id ?? (await settings()).siteId;
+  const current = await settings();
+  await access.reader(current.projectKey);
+  const s = id ? siteIdOf(id) : current.siteId;
   const site = s && (await getBig(`site:${s}`));
   if (!site) throw new Error('No building yet. Open Workverse and add one.');
   return site;
@@ -37,10 +49,10 @@ async function jiraTickets(projectKey, days = 90) {
   const out = [];
   let nextPageToken;
   do {
-    const res = await api.asApp().requestJira(route`/rest/api/3/search/jql`, {
+    const res = await asPerson(route`/rest/api/3/search/jql`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jql: `project = "${projectKey}" AND created >= -${days}d ORDER BY created ASC`, fields: ['summary', 'description', 'created', 'resolutiondate', 'status', 'reporter', 'priority'], maxResults: 100, nextPageToken }),
+      body: JSON.stringify({ jql: `project = "${projectKeyOf(projectKey)}" AND created >= -${days}d ORDER BY created ASC`, fields: ['summary', 'description', 'created', 'resolutiondate', 'status', 'reporter', 'priority'], maxResults: 100, nextPageToken }),
     });
     if (!res.ok) throw new Error(`Jira search failed: ${res.status}`);
     const r = await res.json();
@@ -54,38 +66,33 @@ async function jiraTickets(projectKey, days = 90) {
   return out;
 }
 
+// The first service project this person can open, or null
+async function firstDesk() {
+  const res = await asPerson(route`/rest/api/3/project/search?typeKey=service_desk&maxResults=1`);
+  if (!res.ok) throw new Error(`Couldn't look for a service project (${res.status}).`);
+  return (await res.json()).values?.[0]?.key ?? null;
+}
+
 async function currentAnalysis(siteId) {
   const site = await loadSite(siteId);
-  let { projectKey } = await settings();
-  if (!projectKey) {
-    // default to the first service project on the site
-    const res = await api.asApp().requestJira(route`/rest/api/3/project/search?typeKey=service_desk&maxResults=1`);
-    projectKey = (await res.json()).values?.[0]?.key;
-    if (!projectKey) throw new Error('No Jira Service Management project found on this site.');
-    await kvs.set('settings', { ...(await settings()), projectKey });
-  }
+  const projectKey = (await settings()).projectKey ?? (await firstDesk());
+  if (!projectKey) throw new Error('No Jira Service Management project found on this site.');
   const tickets = await jiraTickets(projectKey);
   return { site, analysis: { source: 'jsm', now: Date.now(), ...analyze(tickets, site, { now: Date.now() }) } };
 }
 
 async function linkIncident(incident, techName) {
   for (const dup of incident.duplicates) {
-    await api.asApp().requestJira(route`/rest/api/3/issueLink`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ type: { name: 'Duplicate' }, inwardIssue: { key: dup }, outwardIssue: { key: incident.primary } }),
-    });
+    await send(route`/rest/api/3/issueLink`, 'POST', { type: { name: 'Duplicate' }, inwardIssue: { key: dup }, outwardIssue: { key: incident.primary } }, `Linking ${dup}`);
   }
   const text = `Workverse: ${incident.tickets.length} tickets share one root cause: ${incident.title}. ${incident.why}.${techName ? ` Routed to ${techName}.` : ''}`;
-  await api.asApp().requestJira(route`/rest/api/3/issue/${incident.primary}/comment`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } }),
-  });
+  await send(route`/rest/api/3/issue/${incident.primary}/comment`, 'POST', { body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } }, `Commenting on ${incident.primary}`);
   let assigned = null;
   if (techName) {
-    const res = await api.asApp().requestJira(route`/rest/api/3/user/search?query=${techName}`);
-    const u = (await res.json()).find?.(x => x.accountType === 'atlassian' && x.displayName === techName);
+    const res = await asPerson(route`/rest/api/3/user/search?query=${techName}`);
+    const u = res.ok && (await res.json()).find?.(x => x.accountType === 'atlassian' && x.displayName === techName);
     if (u) {
-      await api.asApp().requestJira(route`/rest/api/3/issue/${incident.primary}/assignee`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accountId: u.accountId }) });
+      await send(route`/rest/api/3/issue/${incident.primary}/assignee`, 'PUT', { accountId: u.accountId }, `Assigning ${incident.primary}`);
       assigned = techName;
     }
   }
@@ -95,9 +102,11 @@ async function linkIncident(incident, techName) {
 // ---- Custom UI resolver ----
 const resolver = new Resolver();
 resolver.define('health', async () => ({ ok: true, jsm: true, vision: false }));
-resolver.define('sites', async () => (await kvs.get('sites')) ?? []);
+resolver.define('sites', async () => { await access.reader((await settings()).projectKey); return (await kvs.get('sites')) ?? []; });
 resolver.define('site', async ({ payload }) => loadSite(payload.id));
-const saveSite = async ({ payload: site }) => {
+const saveSite = async ({ payload }) => {
+  await access.admin();
+  const site = checkBuilding(payload);
   if (site.planImages) {
     for (const [k, url] of Object.entries(site.planImages)) {
       await putBig(`plan:${site.id}:${k}`, url);
@@ -110,16 +119,29 @@ const saveSite = async ({ payload: site }) => {
   list.push({ id: site.id, name: site.name, address: site.address, floors: site.floors.length, rooms: site.floors.reduce((n, f) => n + f.rooms.length, 0), assets: site.assets.length });
   await kvs.set('sites', list);
   const s = await settings();
-  if (!s.siteId) await kvs.set('settings', { ...s, siteId: site.id });
+  // the project it reads is chosen here, by an admin, and decides who may see the building
+  const projectKey = s.projectKey ?? (await firstDesk());
+  if (!s.siteId || projectKey !== s.projectKey) await kvs.set('settings', { ...s, siteId: s.siteId ?? site.id, projectKey });
   return { saved: site.id };
 };
 resolver.define('saveSite', saveSite);
-resolver.define('planImage', async ({ payload }) => getBig(`plan:${payload.site}:${payload.key}`));
+resolver.define('planImage', async ({ payload }) => { await access.reader((await settings()).projectKey); return getBig(`plan:${siteIdOf(payload.site)}:${planKeyOf(payload.key)}`); });
 resolver.define('analysis', async ({ payload }) => (await currentAnalysis(payload.id)).analysis);
-resolver.define('apply', async ({ payload }) => linkIncident(payload.incident, payload.techName));
-resolver.define('settings', async () => settings());
+// The page only says which incident: what gets linked and written is worked out here again from the tickets themselves
+resolver.define('apply', async ({ payload }) => {
+  const { site, analysis } = await currentAnalysis();
+  const incident = analysis.incidents.find(i => i.primary === payload?.incident?.primary);
+  if (!incident) throw new Error('These tickets have changed. Reload to see the current incidents.');
+  return linkIncident(incident, site.technicians.find(t => t.id === incident.routing?.techId)?.name);
+});
+resolver.define('settings', async () => { await access.admin(); return settings(); });
 resolver.define('driftCity', async ({ payload }) => specCity(payload));
-resolver.define('saveSettings', async ({ payload }) => { await kvs.set('settings', { ...(await settings()), ...payload }); return settings(); });
+resolver.define('saveSettings', async ({ payload }) => {
+  await access.admin();
+  const { projectKey, siteId } = payload ?? {};
+  await kvs.set('settings', { ...(await settings()), ...(projectKey ? { projectKey: projectKeyOf(projectKey) } : {}), ...(siteId ? { siteId: siteIdOf(siteId) } : {}) });
+  return settings();
+});
 // Plan, People and City: the company read from Jira and Confluence, and the writes behind their buttons
 defineCompany(resolver, {
   storeBuilding: site => saveSite({ payload: site }),
@@ -132,7 +154,7 @@ export { resolver_ as resolver };
 export async function onTicket(event) {
   const { projectKey, siteId } = await settings();
   const issue = event.issue;
-  if (!siteId || !issue || (projectKey && issue.fields?.project?.key !== projectKey)) return;
+  if (!siteId || !projectKey || issue?.fields?.project?.key !== projectKey) return; // only the service project's tickets
   const site = await getBig(`site:${siteId}`);
   if (!site) return;
   const p = pin({ summary: issue.fields.summary, description: adfText(issue.fields.description) }, site);

@@ -1,8 +1,7 @@
 // Back end of the issue panel: link this ticket to a spec section, and check it against the spec.
 import Resolver from '@forge/resolver';
 import { analyseTicket, linkTicket, pageSections, suggestLink, unlinkTicket } from '../drift/analyse.js';
-import { pageOf, readablePages } from '../drift/access.js';
-import { defineReview } from './review.js';
+import { defineReview, mustEdit, seen } from './review.js';
 import { confluence, isOpen, jira, model, needsAccess, store } from './shared.js';
 
 // the ticket comes from Jira's own context, never from what the panel sends
@@ -10,9 +9,10 @@ const here = req => ({ issueKey: req.context.extension.issue.key, projectKey: re
 
 const view = async issueKey => {
   const [links, all] = await Promise.all([store.linksForIssue(issueKey), store.findingsForIssue(issueKey)]);
-  const open = all.filter(isOpen);
-  const can = await readablePages(open.map(pageOf), confluence()); // a background check may quote a page this person can't open
-  return { links, findings: open.filter(f => !pageOf(f) || can.has(pageOf(f))) };
+  // a colleague may have linked a spec, or a background check quoted a page, that this person can't open
+  const { shown, canOpen } = await seen(all.filter(isOpen), { issueKeys: [issueKey], pageIds: links.map(l => l.pageId) });
+  const mine = links.filter(l => canOpen(l.pageId));
+  return { links: mine, hiddenLinks: links.length - mine.length, findings: shown };
 };
 
 const resolver = new Resolver();
@@ -37,13 +37,18 @@ define('sections', async req => ({ sections: pageSections(await confluence().pag
 define('link', async req => {
   const { issueKey } = here(req);
   const { pageId, section } = req.payload;
+  await mustEdit(issueKey);
   await linkTicket({ issueKey, pageId, section, accountId: req.context.accountId, confluence: confluence(), store });
   return view(issueKey);
 });
 
 define('unlink', async req => {
   const { issueKey } = here(req);
-  await unlinkTicket({ issueKey, pageId: req.payload.pageId, section: req.payload.section, store });
+  const { pageId, section } = req.payload;
+  await mustEdit(issueKey);
+  // the panel doesn't list a link to a page this person can't open, so it isn't theirs to remove either
+  if (!(await seen([], { pageIds: [pageId] })).canOpen(pageId)) throw new Error("You can't open that page, so you can't remove its link.");
+  await unlinkTicket({ issueKey, pageId, section, store });
   return view(issueKey);
 });
 

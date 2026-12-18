@@ -39,7 +39,7 @@ function Roster() {
       <div className="page-head">
         <div>
           <p className="eyebrow">People</p>
-          <h2 className="serif">{active.length} people {inForge ? `on ${c.name}'s ${c.teams.length} projects` : `in ${c.teams.length} teams`}</h2>
+          <h2 className="serif">{active.length} people {inForge ? (c.teams.length === 1 ? `on ${c.teams[0].name}` : `on ${c.name}'s ${c.teams.length} projects`) : `in ${c.teams.length} teams`}</h2>
           <p className="dim">The planner reads this roster for every assignment: skills, capacity per sprint, open work and leave.{inForge ? ' Each project keeps its own team page in Confluence, and edits there show up here.' : ''}</p>
         </div>
         <button className="btn" onClick={() => setModal({ type: 'onboard' })}>Onboard someone</button>

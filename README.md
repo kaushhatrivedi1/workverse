@@ -27,7 +27,7 @@ Then open:
 - http://localhost:5190/#site/dime: **Site**. Open the Air handler card and click **Preview the Jira changes**.
 - http://localhost:5190/#plan: **Plan**. Click **Load demo company**.
 
-`npm test` runs 158 tests in a few seconds.
+`npm test` runs 174 tests in a few seconds.
 
 ### B. Install Drift on your own Jira and Confluence (about 10 minutes)
 
@@ -74,7 +74,7 @@ Everything on Plan, People and City is read and written as the person using the 
 
 #### Who sees what
 
-Today, Plan, People, City and Spec City show only the projects the viewer can open in Jira and Confluence, and only a Jira admin can load the demo. Inside a project, everyone sees the same.
+Today, Plan, People, City and Spec City show only the projects, tickets and pages the viewer can open in Jira and Confluence, and only a Jira admin can load the demo. People with the same access see the same things. [Security and data](#security-and-data) has the details.
 
 Planned next, not built yet: views by role, taken from each person's own Jira permissions.
 
@@ -215,7 +215,16 @@ Settings are layered: defaults in `forge-app/src/drift/config.js`, then Forge va
 | `read:jira-user` | used by the building view, not by Drift |
 | egress `api.groq.com`, `generativelanguage.googleapis.com` | the AI checks, only for the provider chosen in settings and only when its key is set |
 
-Screens and the agent act as the person using them, so they show and change only what that person may. Background checks read as the app; a finding that quotes a page you can't open is hidden from you.
+### Security and data
+
+- **You see only what you can open.** Every screen and the agent act as the person using them, so Jira and Confluence apply that person's permissions. Background checks read as the app, so their results are filtered again when shown: a gap appears only if you can open its ticket and every page behind it. Screens say when something was left out.
+- **You change only what you may edit.** Approving, dismissing, reopening, linking and unlinking need permission to edit the ticket. Settings, demo data and the building need a Jira admin, checked on every call.
+- **Nothing changes by itself.** Every change to a ticket follows a person's click or request. What you approve or send is then readable by everyone who can open that ticket or page.
+- **Where data is kept.** Links, gaps and decisions stay in Forge storage, separate for each site, with nothing about a site held in memory between calls.
+- **What leaves Atlassian.** Nothing, unless an AI provider has a key. Then the page and ticket text being checked goes to that provider and nowhere else.
+- **On your computer.** The local API answers only this computer and refuses requests from other websites.
+
+`forge-app/src/access.test.js` checks this: it runs the app's real back end for people with different access, calls every function the pages and the issue panel offer, and fails if anything from a project they can't open comes back. It uses a pretend Jira and Confluence, so it doesn't replace a check on a real site.
 
 **Atlassian APIs used:** Jira REST v3 (issues, bulk fetch, bulk create, comments, JQL search, create metadata), Confluence REST v2 (pages, spaces, attachments) and v1 (attachment upload and download), Forge UI Kit, storage, async events, Confluence triggers and Rovo agent actions.
 
@@ -238,7 +247,6 @@ This is one run of one model (Gemini, free tier) on our own made-up project, sco
 - API files must be JSON, attached to the spec page or pasted into a code block on it.
 - A check covers up to 20 tickets per spec section and 60 per meeting.
 - Rewording a spec line that a finding quotes makes it a new finding, so one you dismissed can come back.
-- Spec City shows the quote behind a gap on any ticket you can open, even if the page it comes from is closed to you. The Drift inbox and the Spec check panel hide those.
 
 ## Layout
 

@@ -83,6 +83,7 @@ function SpecCity({ focus, project }) {
   if (!city) return <div className="city"><div className="spec-loading"><i />Raising the city…</div></div>;
   const ticket = sel && layout.lots.get(sel)?.e;
   const all = city.sections.flatMap(x => x.tickets);
+  const partly = all.filter(t => t.partly).length;
   const counts = Object.fromEntries(Object.keys(STATE).map(s => [s, all.filter(t => t.state === s).length]));
 
   return (
@@ -118,6 +119,8 @@ function SpecCity({ focus, project }) {
             <span><b>{money(city.savings.dollars)}</b>at {money(city.savings.rate)}/h</span>
           </div>
           <p className="lead">{city.score.tickets - city.score.aligned} of {city.score.tickets} tickets disagree with the spec, the meeting notes or the API file. Each building is a ticket: click one to see the exact words.</p>
+          {data.hidden > 0 && <p className="muted small">{data.hidden} {data.hidden === 1 ? 'ticket is' : 'tickets are'} left out, because you can't open {data.hidden === 1 ? 'its' : 'their'} spec in Confluence.</p>}
+          {partly > 0 && <p className="muted small">{partly} {partly === 1 ? 'ticket also answers' : 'tickets also answer'} to pages you can't open. Anything Drift found there isn't shown or counted here.</p>}
           <GuideButton onClick={openGuide} />
           <FixFirst tickets={all} onPick={setSel} />
           <div className="team-keys">{Object.entries(STATE).map(([k, [col, label]]) => (
@@ -198,7 +201,8 @@ function TicketCard({ t, onClose, onQuote, inJira }) {
         </div>
       )}
       {t.also?.length > 0 && <p className="muted small">Also checked against {t.also.map((a, i) => <span key={a.url + a.title}>{i > 0 && ', '}<a href={a.url} onClick={ev => { ev.preventDefault(); openLink(a.url); }}>{a.title}</a></span>)}, because this work depends on it.</p>}
-      {t.gaps.length === 0 ? <p className="dim">No open gaps. This ticket agrees with its spec, the meeting notes and the API file.</p> : (
+      {t.partly && <p className="muted small">This ticket also answers to a page you can't open, so there may be gaps that aren't shown here.</p>}
+      {t.gaps.length === 0 ? <p className="dim">{t.partly ? 'No open gaps in the pages you can open.' : 'No open gaps. This ticket agrees with its spec, the meeting notes and the API file.'}</p> : (
         <>
           <div className="f-stats"><span><b>{t.gaps.length}</b>open {t.gaps.length === 1 ? 'gap' : 'gaps'}</span><span><b>{t.hours} h</b>rework at stake</span></div>
           {t.gaps.map(g => (
