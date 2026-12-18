@@ -72,6 +72,22 @@ The demo is a made-up client, **Harbourline**, with four projects under way at o
 
 Everything on Plan, People and City is read and written as the person using the page, so Jira and Confluence apply their own permissions. The people in the demo are not Jira users: tickets carry an `owner-<name>` label, and the team page has a "Jira user" column for a real company.
 
+#### Who sees what
+
+Today, Plan, People, City and Spec City show only the projects the viewer can open in Jira and Confluence, and only a Jira admin can load the demo. Inside a project, everyone sees the same.
+
+Planned next, not built yet: views by role, taken from each person's own Jira permissions.
+
+| | Jira admin | Project lead | Developer |
+| --- | --- | --- | --- |
+| Projects | all | their own | their own |
+| Tickets, Drift and Spec City | yes | yes | yes |
+| Skills, workload and leave | yes | their team | no |
+| Approve plans, onboard, offboard | yes | their project | no |
+| Load demo data, settings | yes | no | no |
+
+The table is in `forge-app/src/company/roles.js` as a placeholder. It needs a paid Jira plan, because on the Free plan everyone is an admin of every project.
+
 ## Site: hardware and IT tickets
 
 A live 3D model of a real building where every service ticket lands in the room it's about, and an agent turns a pile of tickets into the few failures that cause them.
@@ -222,6 +238,7 @@ This is one run of one model (Gemini, free tier) on our own made-up project, sco
 - API files must be JSON, attached to the spec page or pasted into a code block on it.
 - A check covers up to 20 tickets per spec section and 60 per meeting.
 - Rewording a spec line that a finding quotes makes it a new finding, so one you dismissed can come back.
+- Spec City shows the quote behind a gap on any ticket you can open, even if the page it comes from is closed to you. The Drift inbox and the Spec check panel hide those.
 
 ## Layout
 

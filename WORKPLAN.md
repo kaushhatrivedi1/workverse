@@ -52,6 +52,8 @@ Pitch line: **"It finds what your team doesn't know yet, before the sprint, not 
 
 ### Out
 
+Views by role (admin, project lead, developer): decided 18 Dec to leave as a placeholder in `forge-app/src/company/roles.js` and one line in the demo. Jira's Free plan makes everyone a project admin, so it can't be shown there.
+
 GitHub write access, ticket readiness scoring as a feature of its own (fold simple field checks into M2).
 
 On 18 Dec the Planner, People/leave/onboarding and Site inside Jira moved from Out to S4, and the 19 Dec feature freeze was lifted.
@@ -155,6 +157,7 @@ Rules for the comparison step:
 5. PM approves one, edits one, dismisses one. Jira updates.
 6. Evaluation result on screen: "caught N of 15, M false alarms".
 7. 30 s of project management framing: traceability matrix kept automatically; cost of fixing late (1x at requirements vs 8–20x at acceptance test).
+8. 10 s on access, over the project switcher in Spec City: "Workverse runs as the person using it, so you only see the projects Jira lets you open. Next, we're adding views by role: an admin sees every project, a lead sees their own team, and a developer sees their tickets." Say "next": the role views are planned, not built.
 
 ## 11. Definition of done for submission
 
