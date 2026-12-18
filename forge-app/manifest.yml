@@ -268,7 +268,7 @@ modules:
       handler: index.onPageChange
     - key: driftWorker
       handler: index.driftWorker
-      timeoutSeconds: 600
+      timeoutSeconds: 900
 resources:
   - key: main
     path: static/workverse

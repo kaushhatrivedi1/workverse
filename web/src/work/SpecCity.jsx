@@ -113,6 +113,7 @@ function SpecCity({ focus, project }) {
             </div>
           )}
           <ScoreRing score={city.score} />
+          {data.pending && <p className="muted small">Not final yet: Drift hasn't finished its first check of this project, so green can also mean "not checked yet".</p>}
           <div className="f-stats">
             <span><b>{city.totals.gaps}</b>open gaps</span>
             <span><b>{city.savings.hours} h</b>rework at stake</span>

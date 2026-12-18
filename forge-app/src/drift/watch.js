@@ -7,6 +7,10 @@ import { matchLines } from './lines.js';
 import { checkMeeting, isMeetingNotes, meetingScope } from './meeting.js';
 
 const MAX_TICKETS = 60; // in one meeting notes check
+const MAX_TRIES = 2; // how often work is tried again when a service is busy
+const isBusy = e => e.status === 429 || e.status >= 500;
+// an error handed on from an earlier step is already in words
+const asText = explainIt => e => (typeof e === 'string' ? e : explainIt(e));
 const projectOf = issueKey => issueKey.slice(0, issueKey.lastIndexOf('-'));
 const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
 
@@ -22,48 +26,93 @@ export async function watchedPages(store, projectKey) {
   return [...list.values()].sort((a, b) => a.title.localeCompare(b.title));
 }
 
+/** Pages whose very first check has started but not finished: until then, "no gaps" only means "not looked yet". */
+export const firstCheckPending = pages => pages.some(p => ['checking', 'failed'].includes(p.state) && !p.checked);
+
+/** Reads the pages and checks whatever changed on them, in one go. See checkStep. @returns {Promise<Error[]>} what went wrong */
+export const checkPages = async input => (await checkStep({ ...input, tries: MAX_TRIES })).errors;
+
 /**
- * Reads the pages and checks whatever changed on them since last time.
- * @param {{ pageIds: string[], full?: boolean, jira: object, confluence: object, store: object, model: Function }} input
- *   full checks everything on the pages, changed or not
- * @returns {Promise<Error[]>} what went wrong, already saved on the pages' records
+ * One step of checking pages. An AI answer can take a minute or more and a background job is cut off after 15, so a
+ * step stops starting new work once `until` has passed and hands back what is left as `next`, for another job.
+ * @param {{ pageIds?: string[], full?: boolean, todo?: object[], carried?: object[], tries?: number, until?: number,
+ *   jira: object, confluence: object, store: object, model: Function }} input
+ *   pageIds: pages to start on; full checks everything on them, changed or not
+ *   todo, carried, tries: from an earlier step: sections still to check, the pages they are for, and how often a busy
+ *   service has already been tried again
+ * @returns {Promise<{ errors: (Error|string)[], next: object|null, wait: boolean }>}
+ *   errors: what went wrong, already saved on the pages' records; wait: give a busy service a minute before `next`
  */
-export async function checkPages({ pageIds, full = false, jira, confluence, store, model }) {
+export async function checkStep({ pageIds = [], full = false, todo = [], carried = [], tries = 0, until = Infinity, jira, confluence, store, model }) {
   const links = await store.allLinks();
   const jobs = [];
   const unread = []; // errors reading pages, other than having no access
+  // everything a step does can be done again, so when a service is busy before any section was checked, start over later
+  const later = () => ({ errors: [], next: { pageIds, full, todo, carried, tries: tries + 1 }, wait: true });
+  const busy = errors => errors.some(isBusy) && tries < MAX_TRIES;
+
+  const read = id => confluence.page(id).catch(async e => {
+    // a page the app has never read stays unknown: its title may be private
+    const record = await store.getPage(id);
+    const gone = e.status === 404 || e.status === 403;
+    if (record) await store.savePage({ ...record, state: 'failed', at: new Date().toISOString(), error: gone ? 'This page was deleted, or the app has no access to it.' : e.message });
+    if (!gone) { console.error(`Page ${id}: ${e.message}`); unread.push(e); }
+    return null;
+  });
   for (const id of pageIds) {
-    const page = await confluence.page(id).catch(async e => {
-      // a page the app has never read stays unknown: its title may be private
-      const record = await store.getPage(id);
-      const gone = e.status === 404 || e.status === 403;
-      if (record) await store.savePage({ ...record, state: 'failed', at: new Date().toISOString(), error: gone ? 'This page was deleted, or the app has no access to it.' : e.message });
-      if (!gone) { console.error(`Page ${id}: ${e.message}`); unread.push(e); }
-      return null;
-    });
+    const page = await read(id);
     if (!page) continue;
     const kind = links.some(l => l.pageId === page.id) ? 'spec' : isWatched(links, { pageId: page.id, spaceId: page.spaceId }) && isMeetingNotes(page) ? 'meeting' : null;
-    if (kind) jobs.push({ page, kind, errors: [], warnings: [] });
+    if (kind) jobs.push({ page, kind, version: page.version, started: true, errors: [], warnings: [] });
+  }
+  for (const { pageId, ...rest } of carried) {
+    const page = await read(pageId);
+    if (page) jobs.push({ page, ...rest });
   }
 
-  const save = ({ page, kind, errors, warnings }, state) => store.savePage({
-    pageId: page.id, title: page.title, url: page.url, spaceId: page.spaceId, kind, state, at: new Date().toISOString(),
-    ...(errors.length ? { error: [...new Set(errors.map(explain))].join(' ') } : {}),
-    ...(warnings.length ? { warning: warnings.map(explainFile).join(' ') } : {}),
-  });
-  await Promise.all(jobs.map(j => save(j, 'checking')));
-
-  // spec sections to check again, and which page's change caused that
-  const sections = new Map();
-  const add = (page, section, job) => {
-    const key = `${page.id}:${section.id}`;
-    const s = sections.get(key) ?? { page, section, jobs: new Set() };
-    s.jobs.add(job);
-    sections.set(key, s);
+  // `left` is how many sections are still to be checked; `checked` stays once a page has been checked in full
+  const save = async ({ page, kind, errors, warnings }, state, left) => {
+    const was = await store.getPage(page.id);
+    return store.savePage({
+      pageId: page.id, title: page.title, url: page.url, spaceId: page.spaceId, kind, state, at: new Date().toISOString(),
+      ...(state === 'done' || was?.checked || was?.state === 'done' ? { checked: true } : {}),
+      ...(left ? { left } : {}),
+      ...(errors.length ? { error: [...new Set(errors.map(asText(explain)))].join(' ') } : {}),
+      ...(warnings.length ? { warning: warnings.map(asText(explainFile)).join(' ') } : {}),
+    });
   };
 
-  // meetings first, so their decisions count when the spec sections are checked
-  for (const job of jobs.filter(j => j.kind === 'meeting')) {
+  // spec sections to check, and which pages are waiting for that
+  const sections = new Map();
+  const add = (page, section, job, tries = 0) => {
+    const key = `${page.id}:${section.id}`;
+    const s = sections.get(key) ?? { page, section, jobs: new Set(), tries };
+    if (job) s.jobs.add(job);
+    sections.set(key, s);
+  };
+  const leftFor = job => [...sections.values()].filter(s => s.jobs.has(job)).length;
+  for (const t of todo) {
+    const page = jobs.find(j => j.page.id === t.pageId)?.page ?? await confluence.page(t.pageId).catch(() => null);
+    const section = page && linkedSection(page, t.sectionId);
+    if (section) for (const id of t.for) add(page, section, jobs.find(j => j.page.id === id), t.tries);
+  }
+  await Promise.all(jobs.map(j => save(j, 'checking', leftFor(j))));
+  if (busy(unread)) return later();
+
+  const started = jobs.filter(j => j.started);
+  const specs = started.filter(j => j.kind === 'spec');
+  // API files cost nothing to check, so they go first, every time, whatever changed
+  for (const job of specs) {
+    const { page } = job;
+    const issueKeys = [...new Set(links.filter(l => l.pageId === page.id).map(l => l.issueKey))];
+    job.warnings = await checkContracts({ page, issueKeys, jira, confluence, store }).catch(e => [Object.assign(e, { file: e.file ?? 'on this page' })]);
+    for (const e of job.warnings) console.error(`API file on ${page.id}: ${e.message}`);
+    if (busy(job.warnings)) return later();
+  }
+
+  // meetings before spec sections, so their decisions count when the sections are checked
+  const meetings = started.filter(j => j.kind === 'meeting');
+  for (const job of meetings) {
     try {
       const touched = await runMeeting({ job, full, links, jira, store, model });
       for (const l of links.filter(l => touched.includes(l.issueKey))) {
@@ -71,22 +120,17 @@ export async function checkPages({ pageIds, full = false, jira, confluence, stor
         const section = linkedSection(page, l.sectionId);
         if (section) add(page, section, job);
       }
-    } catch (e) { console.error(`Meeting notes ${job.page.id}: ${e.message}`); job.errors.push(e); }
+    } catch (e) {
+      console.error(`Meeting notes ${job.page.id}: ${e.message}`);
+      if (busy([e])) return later();
+      job.errors.push(e);
+    }
   }
 
-  const specs = jobs.filter(j => j.kind === 'spec');
   for (const job of specs) {
     const { page } = job;
-    // costs nothing, so it runs every time, whatever changed
-    const issueKeys = [...new Set(links.filter(l => l.pageId === page.id).map(l => l.issueKey))];
-    job.warnings = await checkContracts({ page, issueKeys, jira, confluence, store }).catch(e => [Object.assign(e, { file: e.file ?? 'on this page' })]);
-    for (const e of job.warnings) console.error(`API file on ${page.id}: ${e.message}`);
     const before = await store.listForPage('line', page.id);
-    const { lines, idOf } = matchLines(before, adfLines(page.adf));
-    const within = new Map(); // line id -> the sections it is in
-    for (const s of pageSections(page)) for (const text of s.lines) within.set(idOf(text), [...(within.get(idOf(text)) ?? []), s.id]);
-    job.lines = lines.map(l => ({ ...l, in: ['', ...(within.get(l.id) ?? [])] }));
-
+    const { idOf } = matchLines(before, adfLines(page.adf));
     const linked = new Set(links.filter(l => l.pageId === page.id).map(l => l.sectionId ?? ''));
     for (const section of [...linked].map(id => linkedSection(page, id)).filter(Boolean)) {
       const was = new Set(before.filter(l => l.in?.includes(section.id)).map(l => l.id));
@@ -95,15 +139,42 @@ export async function checkPages({ pageIds, full = false, jira, confluence, stor
     }
   }
 
-  for (const { page, section, jobs: causes } of sections.values()) {
-    const errors = await checkSpecSection({ page, section, jira, store, model }).catch(e => [e]);
-    for (const e of errors) console.error(`Section "${section.heading}": ${e.message}`);
-    for (const job of causes) job.errors.push(...errors);
+  const rest = [], again = []; // out of time, and to be tried again because a service was busy
+  let worked = meetings.length > 0;
+  for (const s of sections.values()) {
+    if (worked && Date.now() >= until) { rest.push(s); continue; }
+    worked = true;
+    const errors = await checkSpecSection({ page: s.page, section: s.section, jira, store, model }).catch(e => [e]);
+    for (const e of errors) console.error(`Section "${s.section.heading}": ${e.message}`);
+    if (errors.some(isBusy) && Math.max(s.tries, tries) < MAX_TRIES) { again.push({ ...s, tries: s.tries + 1 }); continue; }
+    for (const job of s.jobs) job.errors.push(...errors);
   }
-  // remember what was read only once it has been checked, so a failed check is tried again next time
-  for (const job of specs.filter(j => !j.errors.length)) await store.saveForPage('line', job.page.id, job.lines);
-  await Promise.all(jobs.map(j => save(j, j.errors.length ? 'failed' : 'done')));
-  return [...unread, ...jobs.flatMap(j => [...j.errors, ...j.warnings])];
+
+  const left = [...rest, ...again];
+  const open = new Set(left.flatMap(s => [...s.jobs]));
+  for (const job of jobs.filter(j => !open.has(j))) {
+    // remember what was read only once it has been checked, so a failed check is tried again next time. A page edited
+    // between two steps is left for the check its edit started.
+    if (job.kind === 'spec' && !job.errors.length && job.page.version === job.version) await store.saveForPage('line', job.page.id, await linesOf(job.page, store));
+    await save(job, job.errors.length ? 'failed' : 'done');
+  }
+  await Promise.all([...open].map(j => save(j, 'checking', left.filter(s => s.jobs.has(j)).length)));
+  return {
+    errors: [...unread, ...jobs.flatMap(j => [...j.errors, ...j.warnings])],
+    next: left.length ? {
+      todo: left.map(s => ({ pageId: s.page.id, sectionId: s.section.id, for: [...s.jobs].map(j => j.page.id), tries: s.tries })),
+      carried: [...open].map(j => ({ pageId: j.page.id, kind: j.kind, version: j.version, errors: j.errors.map(asText(explain)), warnings: j.warnings.map(asText(explainFile)) })),
+    } : null,
+    wait: !rest.length && again.length > 0,
+  };
+}
+
+// The page's lines as they are kept, each with the sections it is in
+async function linesOf(page, store) {
+  const { lines, idOf } = matchLines(await store.listForPage('line', page.id), adfLines(page.adf));
+  const within = new Map(); // line id -> the sections it is in
+  for (const s of pageSections(page)) for (const text of s.lines) within.set(idOf(text), [...(within.get(idOf(text)) ?? []), s.id]);
+  return lines.map(l => ({ ...l, in: ['', ...(within.get(l.id) ?? [])] }));
 }
 
 async function runMeeting({ job: { page }, full, links, jira, store, model }) {

@@ -8,7 +8,7 @@ import { kvsBackend } from '../drift/kvs-backend.js';
 import { tickets } from '../demo-data/scenario.js';
 import { applyAnswers, questionsPage, questionsToAsk, readAnswers } from '../drift/answers.js';
 import { alignment, recordScore } from '../drift/score.js';
-import { watchedPages } from '../drift/watch.js';
+import { firstCheckPending, watchedPages } from '../drift/watch.js';
 import { defineReview, reviewable, seen } from './review.js';
 import { config, confluence, jira, needsAccess, store } from './shared.js';
 import { atLeast } from '../drift/config.js';
@@ -59,7 +59,8 @@ resolver.define('overview', async req => {
   const shown = findings.filter(f => f.status !== 'open' || atLeast(f.confidence, cfg.findings.minConfidence));
   // the trend is the whole project's, so it is worked out from everything; the page shows this person's share
   const all = alignment({ links, findings: shown }, cfg.score.countFrom);
-  const trend = await recordScore(store, projectKey, all);
+  const pending = firstCheckPending(pages); // a score before the first check is finished would count unread tickets as fine
+  const trend = pending ? await store.scores(projectKey) : await recordScore(store, projectKey, all);
   const can = await seen(shown, { issueKeys: links.map(l => l.issueKey), pageIds: [...links, ...pages, ...Object.values(demo?.pages ?? {}).map(p => ({ pageId: p.id })), ...(sent ? [sent] : [])].map(p => p.pageId) });
   const mine = links.filter(l => can.tickets.has(l.issueKey) && can.canOpen(l.pageId));
   const seesAll = mine.length === links.length && can.shown.length === shown.length;
@@ -67,7 +68,7 @@ resolver.define('overview', async req => {
   // a project of the demo client was loaded from the Workverse page, so its inbox doesn't offer Drift's own demo
   const partOf = setup?.projects?.includes(projectKey) ? setup.name : null;
   return {
-    projectKey, partOf, demo: demoView(demo, can.canOpen), pages: pages.filter(p => can.canOpen(p.pageId)), score, trend: seesAll ? trend : [], cost: cfg.cost,
+    projectKey, partOf, demo: demoView(demo, can.canOpen), pages: pages.filter(p => can.canOpen(p.pageId)), score, pending, trend: seesAll ? trend : [], cost: cfg.cost,
     client: await clientView(sent && can.canOpen(sent.pageId) ? sent : null, can.shown), ...reviewable(shown, can),
   };
 });

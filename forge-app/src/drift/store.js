@@ -94,6 +94,10 @@ export function createStore(backend) {
     findingsForScope: async scope => (await values('drift:finding:')).filter(f => f.scope === scope),
     findingsForProject: projectKey => values(`drift:finding:${projectKey}-`),
 
+    // the last check someone asked for from a ticket: { state: 'checking'|'done', at, notes: [{ text, pageId }] }
+    saveTicketCheck: (issueKey, check) => backend.set(`drift:ticketcheck:${issueKey}`, check),
+    ticketCheck: issueKey => backend.get(`drift:ticketcheck:${issueKey}`),
+
     // what a Jira admin saved on the settings page (never keys)
     getConfig: () => backend.get('drift:config'),
     setConfig: saved => backend.set('drift:config', saved),

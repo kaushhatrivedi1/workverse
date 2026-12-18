@@ -164,7 +164,7 @@ test('a spec page that is gone is reported', async () => {
   const s = site();
   await s.store.saveLink({ issueKey: 'PROJ-1', pageId: '99', pageTitle: 'Old spec', pageUrl: page.url });
   const r = await analyseTicket({ ...s, issueKey: 'PROJ-1', model: async () => { throw new Error('asked'); } });
-  assert.match(r.problems[0], /was deleted, or you don't have access/);
+  assert.match(r.problems[0], /was deleted, or Drift doesn't have access/);
   assert.ok(!r.problems[0].includes('Old spec'), 'the title of a page they may not open is not given away');
 });
 

@@ -62,3 +62,32 @@ test('when Jira is busy it stops, and the next step carries on without writing a
 test('says which project to create when it is missing', async () => {
   await assert.rejects(load({ site: fakeSite() }), /Harbourline Service Desk, key DESK/);
 });
+
+test('a batch that is cut off after Jira took it is not written again', async () => {
+  const site = fakeSite({ projects: [DESK.key] });
+  const backend = memoryBackend();
+  let cut = true;
+  const jira = { ...site.jira, createIssues: async list => { const r = await site.jira.createIssues(list); if (cut) throw new Error('Function timed out'); return r; } };
+  await assert.rejects(load({ site, jira, backend }), /timed out/);
+  assert.ok(site.issues.size > 0 && site.issues.size < 72, 'Jira has some tickets the app never heard back about');
+  cut = false;
+  const { last, desks } = await load({ site, jira, backend });
+  assert.ok(last.complete);
+  assert.equal(site.issues.size, 72);
+  assert.equal(new Set([...site.issues.values()].map(i => i.key)).size, 72);
+  assert.deepEqual(desks, [], 'Site was already told which project to read, before any ticket was written');
+});
+
+test('carries on from a load the first version left half done: building stored, some tickets never noted', async () => {
+  const site = fakeSite({ projects: [DESK.key] });
+  const { backend } = await load({ site });
+  const state = await backend.get('company:site');
+  for (const t of state.tickets.slice(30)) delete t.key;
+  for (const t of state.tickets) delete t.closed;
+  delete state.linked; delete state.writing; state.complete = false;
+  await backend.set('company:site', state);
+  const { last, desks } = await load({ site, backend });
+  assert.ok(last.complete);
+  assert.equal(site.issues.size, 72);
+  assert.deepEqual(desks, [['dime', 'DESK']]);
+});

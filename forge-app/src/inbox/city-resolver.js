@@ -7,6 +7,7 @@ import { cityData, pickProject } from '../drift/city.js';
 import { kvsBackend } from '../drift/kvs-backend.js';
 import { savings } from '../drift/cost.js';
 import { alignment } from '../drift/score.js';
+import { firstCheckPending, watchedPages } from '../drift/watch.js';
 import { config, needsAccess, store } from './shared.js';
 import { seen } from './review.js';
 import { atLeast } from '../drift/config.js';
@@ -53,7 +54,8 @@ export async function specCity({ projectKey } = {}) {
     const shownIds = new Set(shown.map(f => f.id));
     const partly = new Set([...mine.filter(l => !canOpen(l.pageId)), ...findings.filter(f => f.status === 'open' && !shownIds.has(f.id))].map(x => x.issueKey));
     for (const s of after.sections) for (const t of s.tickets) t.partly = partly.has(t.key);
-    return { project, client, projects, after, hidden, links: pages, look: cfg.city };
+    const pending = firstCheckPending(await watchedPages(store, project));
+    return { project, client, projects, after, hidden, pending, links: pages, look: cfg.city };
   } catch (e) {
     if (needsAccess(e)) throw e;
     throw new Error(e.message);

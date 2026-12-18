@@ -2,17 +2,26 @@
 import { InvocationError, InvocationErrorCode, Queue } from '@forge/events';
 import { analyseTicket } from '../drift/analyse.js';
 import { applyAnswers, readAnswers } from '../drift/answers.js';
-import { checkPages, isWatched } from '../drift/watch.js';
+import { checkStep, isWatched } from '../drift/watch.js';
 import { ticketNeedsCheck } from '../drift/live.js';
 import { confluenceAsApp, jiraAsApp, model, store } from './shared.js';
 
 const queue = new Queue({ key: 'drift-jobs' });
 const MAX_RETRIES = 2;
 
+// Start no new AI work after this long. One section can take up to 12 minutes when the service is slow and has to be
+// asked again (Forge ends a request after 3), and Forge ends the whole job after 15.
+const STEP_MS = 2 * 60_000;
+
 /** One job runs at a time, so two quick edits to a page can't overwrite each other's results. */
-export const queueCheck = ({ pageIds, issueKey, answersPageId, full = false, delayInSeconds }) => queue.push({
-  body: answersPageId ? { answersPageId } : issueKey ? { issueKey } : { pageIds, full }, concurrency: { key: 'drift', limit: 1 }, ...(delayInSeconds ? { delayInSeconds } : {}),
-});
+const push = (body, delayInSeconds, key = 'drift') => queue.push({ body, concurrency: { key, limit: 1 }, ...(delayInSeconds ? { delayInSeconds } : {}) });
+export const queueCheck = ({ pageIds, issueKey, answersPageId, full = false, delayInSeconds }) =>
+  push(answersPageId ? { answersPageId } : issueKey ? { issueKey } : { pageIds, full }, delayInSeconds);
+/** A check someone is waiting for in front of a ticket, so it doesn't queue behind whole pages. */
+export async function queueTicketCheck(issueKey) {
+  await store.saveTicketCheck(issueKey, { state: 'checking', at: new Date().toISOString() });
+  await push({ issueKey, asked: true }, 0, 'drift-ticket');
+}
 
 export async function onPageChange(event) {
   if (event.selfGenerated) return; // Forge's own ignoreSelf filter only works for Jira events
@@ -35,24 +44,28 @@ export async function onTicketChange(event) {
   await queueCheck({ issueKey, delayInSeconds: 5 }); // a few seconds, so a burst of edits is checked once it settles
 }
 
-// Forge repeats a job that throws for up to 24 hours, and every repeat could mean paid model calls. So errors are
-// caught, and only a busy service is tried again, twice.
+// Forge repeats a job that throws or runs out of time for up to 24 hours, and every repeat could mean paid model calls.
+// So errors are caught, only a busy service is tried again, twice, and long work goes on in a new job, step by step.
 export async function driftWorker(event) {
-  let errors;
+  const app = { jira: jiraAsApp(), confluence: confluenceAsApp(), store, model };
+  const { answersPageId, issueKey, asked, ...pages } = event.body;
+  let errors = [], step = null;
   try {
-    const app = { jira: jiraAsApp(), confluence: confluenceAsApp(), store, model };
-    if (event.body.answersPageId) {
-      const sent = await store.clientPageById(event.body.answersPageId);
+    if (answersPageId) {
+      const sent = await store.clientPageById(answersPageId);
       if (sent) await applyAnswers({ sent, answers: readAnswers((await app.confluence.page(sent.pageId)).adf), store });
-      errors = [];
-    } else if (event.body.issueKey) errors = [...(await analyseTicket({ issueKey: event.body.issueKey, ...app })).problems].map(p => new Error(p));
-    else errors = await checkPages({ ...event.body, ...app });
+    } else if (issueKey) {
+      const { notes } = await analyseTicket({ issueKey, ...app });
+      if (asked) await store.saveTicketCheck(issueKey, { state: 'done', at: new Date().toISOString(), notes });
+    } else step = await checkStep({ ...pages, ...app, until: Date.now() + STEP_MS });
   } catch (e) {
     console.error(`Page check: ${e.message}`);
+    if (asked) await store.saveTicketCheck(issueKey, { state: 'done', at: new Date().toISOString(), notes: [{ text: `The check didn't finish. ${e.message}`, pageId: null }] });
     errors = [e];
   }
+  if (step?.next) await push(step.next, step.wait ? 60 : 0);
   const busy = errors.some(e => e.status === 429 || e.status >= 500);
-  if (busy && (event.retryContext?.retryCount ?? 0) < MAX_RETRIES) {
+  if (busy && !asked && (event.retryContext?.retryCount ?? 0) < MAX_RETRIES) {
     return new InvocationError({ retryAfter: 60, retryReason: InvocationErrorCode.FUNCTION_UPSTREAM_RATE_LIMITED });
   }
 }

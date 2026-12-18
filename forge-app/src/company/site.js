@@ -5,6 +5,7 @@ import { demoTickets } from '../brain/demo.js';
 import { DEMO_LABEL } from './seed.js';
 import { seedFooter } from './text.js';
 import { doc, paragraph } from '../drift/adf.js';
+import { adfText } from '../jira-text.js';
 
 export const DESK = { key: 'DESK', name: 'Harbourline Service Desk' };
 // the building's technicians, renamed so nobody at the help desk shares a name with someone on a project
@@ -13,6 +14,7 @@ export const withCrew = building => ({ ...structuredClone(building), technicians
 
 const STATE_KEY = 'company:site';
 const POOL = 6;
+const BATCH = 20; // tickets written at once: a service project takes its time over each one
 
 /** The issue type help desk tickets use: an incident if the project has one, otherwise the plainest it offers. */
 function deskType(types) {
@@ -30,6 +32,17 @@ async function close(jira, key) {
   }
 }
 
+/** Notes the keys of tickets Jira already holds, so they aren't written again. A ticket is known by its title and its footer's times. */
+async function adopt(jira, tickets) {
+  const found = await jira.search(`project = "${DESK.key}" ORDER BY created ASC`, ['summary', 'description']);
+  const known = new Set(tickets.map(t => t.key).filter(Boolean));
+  const free = found.filter(i => !known.has(i.key)).map(i => ({ key: i.key, summary: i.fields.summary, text: adfText(i.fields.description) }));
+  for (const t of tickets.filter(t => !t.key)) {
+    const at = free.findIndex(i => i.summary === t.summary && i.text.includes(seedFooter(t.created, t.resolved)));
+    if (at >= 0) t.key = free.splice(at, 1)[0].key;
+  }
+}
+
 export const siteState = backend => backend.get(STATE_KEY);
 export function siteProgress(state) {
   const total = 1 + (state?.tickets?.length ?? 72) + (state?.tickets?.filter(t => t.resolved).length ?? 44);
@@ -38,11 +51,12 @@ export function siteProgress(state) {
 }
 
 /**
- * One step of loading. Call again until `complete`.
+ * One step of loading. Call again until `complete`. Forge cuts a step off after 25 seconds, so each does little, and
+ * one that was cut off first looks for what it had already written.
  * @param {{ jira: object, backend: object, building: object, storeBuilding: (site: object) => Promise<unknown>,
  *   useDesk: (siteId: string, projectKey: string) => Promise<unknown>, now?: number, budgetMs?: number }} ctx
  */
-export async function loadSampleSite({ jira, backend, building, storeBuilding, useDesk, now = Date.now(), budgetMs = 15_000 }) {
+export async function loadSampleSite({ jira, backend, building, storeBuilding, useDesk, now = Date.now(), budgetMs = 9_000 }) {
   const deadline = Date.now() + budgetMs;
   const state = (await backend.get(STATE_KEY)) ?? {};
   const save = step => { if (step) state.step = step; return backend.set(STATE_KEY, state); };
@@ -54,6 +68,7 @@ export async function loadSampleSite({ jira, backend, building, storeBuilding, u
     await save('Storing the building');
   }
   if (!state.stored) { await storeBuilding(withCrew(building)); state.stored = true; await save('Writing the service tickets'); }
+  if (!state.linked) { await useDesk(building.id, DESK.key); state.linked = true; await save(); if (Date.now() > deadline) return siteProgress(state); }
 
   const can = field => state.type.fields.includes(field);
   const fields = (t, withPriority) => ({
@@ -64,9 +79,16 @@ export async function loadSampleSite({ jira, backend, building, storeBuilding, u
   });
   // the time is checked after each batch, so every call gets something done
   const late = () => Date.now() > deadline;
+  if (state.writing !== false) { // the last batch may have been cut off: Jira can hold tickets that were never noted here
+    if (state.tickets.some(t => !t.key)) await adopt(jira, state.tickets);
+    state.writing = false;
+    await save();
+  }
   const missing = state.tickets.filter(t => !t.key);
-  for (let i = 0; i < missing.length; i += 50) {
-    const chunk = missing.slice(i, i + 50);
+  for (let i = 0; i < missing.length; i += BATCH) {
+    const chunk = missing.slice(i, i + BATCH);
+    state.writing = true;
+    await save();
     let { created, errors } = await jira.createIssues(chunk.map(t => fields(t, true)));
     chunk.forEach((t, i) => { if (created[i]) t.key = created[i]; });
     const refused = chunk.filter(t => !t.key);
@@ -74,6 +96,7 @@ export async function loadSampleSite({ jira, backend, building, storeBuilding, u
       ({ created, errors } = await jira.createIssues(refused.map(t => fields(t, false))));
       refused.forEach((t, i) => { if (created[i]) t.key = created[i]; });
     }
+    state.writing = false;
     await save();
     if (chunk.some(t => !t.key)) throw new Error(`Jira didn't accept every ticket in ${DESK.key}: ${errors.join('; ') || 'no reason given'}`);
     if (late()) return siteProgress(state);
@@ -89,7 +112,6 @@ export async function loadSampleSite({ jira, backend, building, storeBuilding, u
     await save();
     if (late()) return siteProgress(state);
   }
-  await useDesk(building.id, DESK.key);
   state.complete = true;
   await save('Done');
   return siteProgress(state);

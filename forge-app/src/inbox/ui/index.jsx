@@ -7,7 +7,7 @@ import { CONFIDENCE, TYPES } from './types.js';
 import { hoursSaved, savings } from '../../drift/cost.js';
 
 // a page check that has said nothing for this long isn't coming back
-const STUCK = 15 * 60 * 1000;
+const STUCK = 60 * 60 * 1000; // pages wait their turn, and a slow AI can take minutes per section
 const isChecking = p => p.state === 'checking' && Date.now() - new Date(p.at) < STUCK;
 
 function App() {
@@ -30,7 +30,7 @@ function App() {
   const loaded = Boolean(data.demo?.complete);
   return (
     <Stack space="space.400">
-      <Alignment score={data.score} trend={data.trend} />
+      <Alignment score={data.score} pending={data.pending} trend={data.trend} />
       <Problems pages={data.pages} />
       {(loaded || data.pages.length > 0) && <Findings data={data} refresh={refresh} />}
       {(data.client?.page || data.client?.toAsk > 0) && <Client client={data.client} refresh={refresh} />}
@@ -112,7 +112,7 @@ function OpenIn3D({ projectKey }) {
 const panel = xcss({ backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.300' });
 
 // One number for the sprint: how many linked tickets still agree with their spec, meeting notes and API file
-function Alignment({ score, trend }) {
+function Alignment({ score, pending, trend }) {
   if (!score || score.score === null) return null;
   const tone = score.score >= 80 ? 'success' : 'default';
   const last = trend.length > 1 ? trend.at(-1).score - trend.at(-2).score : 0;
@@ -122,12 +122,14 @@ function Alignment({ score, trend }) {
         <Inline spread="space-between" alignBlock="start">
           <Stack space="space.050">
             <Text>Sprint alignment</Text>
-            <Heading size="xxlarge">{`${score.score}%`}</Heading>
-            <Text>{`${score.aligned} of ${score.tickets} linked tickets match their spec, meeting notes and API file.`}</Text>
+            <Heading size="xxlarge">{pending ? 'Not final yet' : `${score.score}%`}</Heading>
+            <Text>{pending
+              ? `Drift hasn't finished its first check of this project. So far it found gaps on ${score.drifting.length} of ${score.tickets} linked tickets.`
+              : `${score.aligned} of ${score.tickets} linked tickets match their spec, meeting notes and API file.`}</Text>
           </Stack>
           {last !== 0 && <Lozenge appearance={last > 0 ? 'success' : 'removed'} isBold>{`${last > 0 ? '+' : ''}${last} since ${trend.at(-2).day}`}</Lozenge>}
         </Inline>
-        <ProgressBar value={score.score / 100} appearance={tone} ariaLabel={`Sprint alignment ${score.score}%`} />
+        {!pending && <ProgressBar value={score.score / 100} appearance={tone} ariaLabel={`Sprint alignment ${score.score}%`} />}
         {score.drifting.length > 0 && (
           <Inline space="space.100" alignBlock="center" shouldWrap>
             <Text>Drifting:</Text>
@@ -315,7 +317,7 @@ function Pages({ pages, onPages }) {
 }
 
 function pageState(p) {
-  if (isChecking(p)) return 'Checking now';
+  if (isChecking(p)) return p.left ? `Checking, ${p.left} ${p.left === 1 ? 'section' : 'sections'} to go` : 'Checking now';
   if (p.state === 'new') return 'Not yet';
   if (p.state === 'checking') return "The last check didn't finish";
   const when = new Date(p.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });

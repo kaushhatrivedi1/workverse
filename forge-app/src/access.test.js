@@ -212,3 +212,27 @@ test('nothing about one site stays in memory for the next one', async () => {
   const kept = files.flatMap(f => readFileSync(`${import.meta.dirname}/${f}`, 'utf8').split('\n').filter(l => /^(export )?(let|var) |^(export )?const \w+ = (new Map\(\)|new Set\(\)|\{\}|\[\]);/.test(l)).map(l => `${f}: ${l}`));
   assert.deepEqual(kept, ['inbox/shared.js: let forgeChat;'], 'module-level variables outlive a call; this one only holds Atlassian’s own function');
 });
+
+test('a sample building that is half loaded says so instead of showing an empty one', async () => {
+  const state = await kvsBackend.get('company:site');
+  await kvsBackend.set('company:site', { ...state, complete: false });
+  assert.match((await main(admin, 'site', { id: 'dime' })).error, /hasn't finished loading/);
+  await kvsBackend.set('company:site', state);
+  assert.equal((await main(admin, 'site', { id: 'dime' })).id, 'dime');
+});
+
+test('checking a ticket from its panel runs in the background, and shows each person only their share', async () => {
+  const key = crossing[0].issueKey;
+  forge.log.jobs.length = 0;
+  const before = await panel(mobile, key, 'analyse');
+  assert.ok(before.checking && !before.error);
+  const jobs = forge.log.jobs.splice(0).filter(j => j.issueKey === key);
+  assert.equal(jobs.length, 1);
+  console.error = console.log = () => {};
+  for (const body of jobs) await app.driftWorker({ body });
+  console.error = log; console.log = say;
+  const after = await panel(mobile, key, 'panel');
+  assert.ok(!after.checking && after.checkedAt);
+  clean(after, await secretsFor(mobile), mobile, 'panel after a check');
+  assert.ok((await panel(admin, key, 'panel')).findings.length > after.findings.length, 'an admin sees the gaps on the other project’s API');
+});

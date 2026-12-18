@@ -111,24 +111,24 @@ export const explain = e => (e instanceof NoRecording
 
 /** Checks every spec section the ticket is linked to, together with the other tickets linked there, and the pages' API files. */
 export async function analyseTicket({ issueKey, jira, confluence, store, model }) {
-  const problems = new Set();
+  const problems = new Map(); // what went wrong, and the page it is about
   const pages = new Map();
   for (const link of await store.linksForIssue(issueKey)) {
     const page = await confluence.page(link.pageId).catch(skipUnreadable);
-    if (!page) { problems.add("A page this ticket is linked to was deleted, or you don't have access to it, so it wasn't checked."); continue; }
+    if (!page) { problems.set("A page this ticket is linked to was deleted, or Drift doesn't have access to it, so it wasn't checked.", null); continue; }
     pages.set(page.id, page);
     const section = linkedSection(page, link.sectionId);
-    if (!section) { problems.add(`"${link.heading}" is no longer on the page "${page.title}". Link this ticket again.`); continue; }
+    if (!section) { problems.set(`"${link.heading}" is no longer on the page "${page.title}". Link this ticket again.`, page.id); continue; }
     for (const e of await checkSpecSection({ page, section, first: issueKey, jira, store, model })) {
       console.error(`Checking "${section.heading}": ${e.message}`);
-      problems.add(explain(e));
+      problems.set(explain(e), page.id);
     }
   }
   for (const page of pages.values()) {
     for (const e of await checkContracts({ page, issueKeys: [issueKey], jira, confluence, store }).catch(e => [e])) {
       console.error(`API file on ${page.id}: ${e.message}`);
-      problems.add(explainFile(e));
+      problems.set(explainFile(e), page.id);
     }
   }
-  return { findings: (await store.findingsForIssue(issueKey)).filter(f => f.status === 'open'), problems: [...problems] };
+  return { findings: (await store.findingsForIssue(issueKey)).filter(f => f.status === 'open'), problems: [...problems.keys()], notes: [...problems].map(([text, pageId]) => ({ text, pageId })) };
 }

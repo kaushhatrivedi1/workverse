@@ -9,7 +9,7 @@ import { memoryBackend } from './memory-backend.js';
 import { createStore } from './store.js';
 import { sameButForTypos } from './text.js';
 import { checkUnknowns } from './unknowns.js';
-import { checkPages, isWatched } from './watch.js';
+import { checkPages, checkStep, firstCheckPending, isWatched } from './watch.js';
 
 // ---- telling harmless edits from real ones ----
 test('a fixed typo, spacing or punctuation is harmless', () => {
@@ -269,4 +269,60 @@ test('a watched page that was deleted says so', async () => {
 
 test('blocks keep headings and lines in order', () => {
   assert.deepEqual(adfBlocks(doc(heading('A'), paragraph('One. Two.'))), [{ heading: 'A' }, { line: 'One.' }, { line: 'Two.' }]);
+});
+
+// ---- long checks, done in steps ----
+// Runs steps that are out of time from the start, so each does the least it can, until nothing is left
+async function inSteps(s, input, between = () => {}) {
+  const seen = [];
+  for (let next = input; next;) {
+    const asked = s.asked.length;
+    const step = await checkStep({ ...JSON.parse(JSON.stringify(next)), ...s, until: 0 }); // a job's body travels as JSON
+    seen.push({ asked: s.asked.length - asked, wait: step.wait, pages: await s.store.allPages() });
+    next = step.next;
+    await between(seen.length);
+    assert.ok(seen.length < 20, 'it comes to an end');
+  }
+  return seen;
+}
+
+test('a check done in steps finds the same as one done in one go, and says what is left on the way', async () => {
+  const run = async how => { const s = site(); await s.link(); s.answers.lines = [gap]; const steps = await how(s); return { s, steps, ids: (await s.store.findingsForProject('PROJ')).map(f => f.id).sort() }; };
+  const whole = await run(s => s.check('20', '10'));
+  const { s, steps, ids } = await run(s => inSteps(s, { pageIds: ['20', '10'] }));
+  assert.ok(ids.length && steps.length >= 3);
+  assert.deepEqual(ids, whole.ids);
+  assert.ok(steps.every(x => x.asked <= 2), 'one section, or the meeting notes, in each step');
+  assert.ok(firstCheckPending(steps[0].pages), 'not finished yet, so no score');
+  assert.equal(steps[0].pages.find(p => p.pageId === '10').left, 2);
+  const last = await s.store.allPages();
+  assert.ok(last.every(p => p.state === 'done' && p.checked && !p.left) && !firstCheckPending(last));
+  await s.check('10');
+  assert.equal(s.asked.length, 0, 'what was read is remembered');
+});
+
+test('only the section a busy service missed is asked again, twice at most, and then the page says so', async () => {
+  const s = site(); await s.link();
+  const answer = s.model;
+  const signIn = r => !JSON.stringify(r).includes('Only admins export.'); // asked about the other section
+  let busy = 1;
+  s.model = async r => { if (signIn(r) && busy-- > 0) { s.asked.push(r); throw Object.assign(new Error('Too many requests'), { status: 429 }); } return answer(r); };
+  const once = await inSteps(s, { pageIds: ['10'] });
+  assert.ok(once.at(-2).wait, 'it waits a minute first');
+  assert.equal((await s.store.getPage('10')).state, 'done');
+  busy = 1000; s.asked.length = 0;
+  await inSteps(s, { pageIds: ['10'], full: true });
+  assert.equal(s.asked.filter(signIn).length, 6, 'two checks, three times');
+  assert.equal(s.asked.length, 8, 'the other section was asked once');
+  const page = await s.store.getPage('10');
+  assert.equal(page.state, 'failed');
+  assert.match(page.error, /Too many requests/);
+  assert.ok(page.checked, 'it was checked before, so its score still stands');
+});
+
+test('a page edited between two steps is still checked for that edit', async () => {
+  const s = site(); await s.link();
+  await inSteps(s, { pageIds: ['10'] }, n => { if (n === 1) s.pages.set('10', { ...s.spec(['Export as CSV.', 'Admins only.']), version: 2 }); });
+  await s.check('10');
+  assert.ok(s.asked.length > 0);
 });

@@ -1,18 +1,25 @@
 // Back end of the issue panel: link this ticket to a spec section, and check it against the spec.
 import Resolver from '@forge/resolver';
-import { analyseTicket, linkTicket, pageSections, suggestLink, unlinkTicket } from '../drift/analyse.js';
+import { linkTicket, pageSections, suggestLink, unlinkTicket } from '../drift/analyse.js';
 import { defineReview, mustEdit, seen } from './review.js';
-import { confluence, isOpen, jira, model, needsAccess, store } from './shared.js';
+import { confluence, isOpen, jira, needsAccess, store } from './shared.js';
+import { queueTicketCheck } from './watcher.js';
 
 // the ticket comes from Jira's own context, never from what the panel sends
 const here = req => ({ issueKey: req.context.extension.issue.key, projectKey: req.context.extension.project.key });
 
+const STUCK = 20 * 60_000;
+
 const view = async issueKey => {
-  const [links, all] = await Promise.all([store.linksForIssue(issueKey), store.findingsForIssue(issueKey)]);
+  const [links, all, check] = await Promise.all([store.linksForIssue(issueKey), store.findingsForIssue(issueKey), store.ticketCheck(issueKey)]);
+  const notes = check?.notes ?? [];
   // a colleague may have linked a spec, or a background check quoted a page, that this person can't open
-  const { shown, canOpen } = await seen(all.filter(isOpen), { issueKeys: [issueKey], pageIds: links.map(l => l.pageId) });
+  const { shown, canOpen } = await seen(all.filter(isOpen), { issueKeys: [issueKey], pageIds: [...links, ...notes].map(l => l.pageId).filter(Boolean) });
   const mine = links.filter(l => canOpen(l.pageId));
-  return { links: mine, hiddenLinks: links.length - mine.length, findings: shown };
+  return { links: mine, hiddenLinks: links.length - mine.length, findings: shown,
+    // a check that has said nothing for this long isn't coming back
+    checking: check?.state === 'checking' && Date.now() - Date.parse(check.at) < STUCK,
+    problems: notes.filter(n => !n.pageId || canOpen(n.pageId)).map(n => n.text), checkedAt: check?.state === 'done' ? check.at : null };
 };
 
 const resolver = new Resolver();
@@ -52,10 +59,12 @@ define('unlink', async req => {
   return view(issueKey);
 });
 
+// An AI answer can take longer than a page may wait (25 seconds), so the check runs in the background and the panel asks
+// for the result. It runs as the app; `view` shows this person only what they can open.
 define('analyse', async req => {
   const { issueKey } = here(req);
-  const { problems } = await analyseTicket({ issueKey, jira: jira(), confluence: confluence(), store, model });
-  return { ...(await view(issueKey)), problems };
+  await queueTicketCheck(issueKey);
+  return view(issueKey);
 });
 
 defineReview(resolver, (req, issueKey) => issueKey === here(req).issueKey);

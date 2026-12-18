@@ -7,6 +7,8 @@ import { analyze, pin, indexSite } from './brain/agent.js';
 import { adfText, withSeedTimes } from './jira-text.js';
 import { specCity } from './inbox/city-resolver.js';
 import { defineCompany } from './company/resolver.js';
+import { siteState } from './company/site.js';
+import { kvsBackend } from './drift/kvs-backend.js';
 import { checkBuilding, planKeyOf, projectKeyOf, siteAccess, siteIdOf } from './site-access.js';
 
 // Every Jira call here runs as the person using the page or asking the agent, so Jira applies their own permissions
@@ -18,6 +20,7 @@ async function send(path, method, body, what) {
   if (!res.ok) throw new Error(`${what} failed (${res.status}). You may not have permission to do this in Jira.`);
 }
 
+const SAMPLE = 'dime'; // the id of the sample building (company/site.js)
 const CHUNK = 200_000; // KVS values are capped at 240 KiB
 
 async function putBig(key, value) {
@@ -42,6 +45,9 @@ async function loadSite(id) {
   const s = id ? siteIdOf(id) : current.siteId;
   const site = s && (await getBig(`site:${s}`));
   if (!site) throw new Error('No building yet. Open Workverse and add one.');
+  // half a sample building looks like a building without problems: say so, and the page offers to carry on
+  const sample = s === SAMPLE && (await siteState(kvsBackend));
+  if (sample && !sample.complete) throw new Error("The sample building hasn't finished loading.");
   return site;
 }
 
@@ -78,6 +84,7 @@ async function currentAnalysis(siteId) {
   const projectKey = (await settings()).projectKey ?? (await firstDesk());
   if (!projectKey) throw new Error('No Jira Service Management project found on this site.');
   const tickets = await jiraTickets(projectKey);
+  console.log(`Site: read ${tickets.length} service tickets`); // only how many: an empty building is hard to explain otherwise
   return { site, analysis: { source: 'jsm', now: Date.now(), ...analyze(tickets, site, { now: Date.now() }) } };
 }
 
