@@ -52,7 +52,7 @@ function Roster() {
       <div className="teams">
         {c.teams.map(t => (
           <section key={t.id} className="team" style={{ '--t': t.color }}>
-            <h3><i />{t.name}<span className="muted">{c.epics.filter(e => e.team === t.id).length} features</span>
+            <h3><i />{t.name}<span className="muted">{c.epics.filter(e => e.team === t.id).length} features{t.checking ? ' · Drift is still checking this project' : ''}</span>
               {c.source?.teamPages?.[t.key] && <button className="link-btn small" onClick={() => openLink(c.source.teamPages[t.key])}>Team page ↗</button>}
             </h3>
             {c.people.filter(p => p.team === t.id && p.active).map(p => {

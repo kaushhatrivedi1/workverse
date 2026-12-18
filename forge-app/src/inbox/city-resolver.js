@@ -7,7 +7,8 @@ import { cityData, pickProject } from '../drift/city.js';
 import { kvsBackend } from '../drift/kvs-backend.js';
 import { savings } from '../drift/cost.js';
 import { alignment } from '../drift/score.js';
-import { firstCheckPending, watchedPages } from '../drift/watch.js';
+import { firstCheck, readLinks } from '../drift/first-check.js';
+import { watchedPages } from '../drift/watch.js';
 import { config, needsAccess, store } from './shared.js';
 import { seen } from './review.js';
 import { atLeast } from '../drift/config.js';
@@ -39,7 +40,8 @@ export async function specCity({ projectKey } = {}) {
     const cfg = await config();
     const findings = (await store.findingsForProject(project)).filter(f => atLeast(f.confidence, cfg.findings.minConfidence));
     const { shown, tickets, canOpen } = await seen(findings, { issueKeys: mine.map(l => l.issueKey), pageIds: mine.map(l => l.pageId) });
-    const visible = { links: mine.filter(l => tickets.has(l.issueKey) && canOpen(l.pageId)), findings: shown };
+    const watched = await watchedPages(store, project);
+    const visible = { links: readLinks(mine, watched).filter(l => tickets.has(l.issueKey) && canOpen(l.pageId)), findings: shown };
     const after = { ...cityData({ ...visible, tickets: new Map([...tickets].map(([k, i]) => [k, { summary: i.summary, done: i.done }])) }), score: alignment(visible, cfg.score.countFrom), savings: savings(visible.findings.filter(f => f.status === 'open'), cfg.cost) };
     // the page each kind of source lives on, so the landmarks open the real Confluence page or API file
     const pages = {};
@@ -54,9 +56,12 @@ export async function specCity({ projectKey } = {}) {
     const shownIds = new Set(shown.map(f => f.id));
     const partly = new Set([...mine.filter(l => !canOpen(l.pageId)), ...findings.filter(f => f.status === 'open' && !shownIds.has(f.id))].map(x => x.issueKey));
     for (const s of after.sections) for (const t of s.tickets) t.partly = partly.has(t.key);
-    // 'running' or 'stopped' until the project's first check is finished, when its numbers start to mean something
-    const watched = await watchedPages(store, project);
-    const pending = firstCheckPending(watched) && (watched.some(p => p.state === 'checking') ? 'running' : 'stopped');
+    // until every page has been checked once, nothing that adds up leaves here, so the page can't show it by mistake
+    const pending = firstCheck(watched);
+    if (pending) {
+      for (const k of ['score', 'savings', 'totals']) after[k] = null;
+      for (const t of after.sections.flatMap(s => s.tickets)) { t.hours = null; for (const g of t.gaps) g.hours = null; }
+    }
     return { project, client, projects, after, hidden, pending, links: pages, look: cfg.city };
   } catch (e) {
     if (needsAccess(e)) throw e;

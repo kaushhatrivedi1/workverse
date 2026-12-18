@@ -27,7 +27,7 @@ Then open:
 - http://localhost:5190/#site/dime: **Site**. Open the Air handler card and click **Preview the Jira changes**.
 - http://localhost:5190/#plan: **Plan**. Click **Load demo company**.
 
-`npm test` runs 182 tests in a few seconds.
+`npm test` runs 188 tests in a few seconds.
 
 ### B. Install Drift on your own Jira and Confluence (about 10 minutes)
 
@@ -62,7 +62,7 @@ The demo is a made-up client, **Harbourline**, with four projects under way at o
    | `PLAT` | Platform | Harbourline Platform |
 
 2. As a Jira admin, open **Apps → Workverse**. It shows which projects and spaces it found. **Load Harbourline** writes about 380 Jira issues, labelled `workverse-demo`, and 48 Confluence pages. It takes a few minutes; if you close the tab, open the page again to carry on.
-3. Drift then checks each project on its own, which takes about 50 AI calls. Most of the Payments release is answered from saved replies; the other three projects need an AI key (below). How long it takes depends on the model: a free one can need a minute per answer, so about half an hour in all. Until a project's first check is finished, its inbox says "Not final yet" instead of showing a score.
+3. Drift then checks each project on its own, which takes about 50 AI calls. Most of the Payments release is answered from saved replies; the other three projects need an AI key (below). How long it takes depends on the model: a free one can need a minute per answer, so about half an hour in all. Until every page of a project has been read once, its inbox and Spec City say "Not final yet" and show only the gaps found so far, each with its quotes. The score, totals, hours and costs appear once they are complete.
 4. Look around:
    - **City**: all four projects, a district each. Each building opens its epic in Jira and its spec in Confluence, and shows its open Drift gaps.
    - **Spec City**: one project's release at a time, with a button for each project you can open. **Open in 3D** in a project's Drift inbox goes straight to it.

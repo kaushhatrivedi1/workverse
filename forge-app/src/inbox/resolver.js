@@ -8,7 +8,8 @@ import { kvsBackend } from '../drift/kvs-backend.js';
 import { tickets } from '../demo-data/scenario.js';
 import { applyAnswers, questionsPage, questionsToAsk, readAnswers } from '../drift/answers.js';
 import { alignment, recordScore } from '../drift/score.js';
-import { firstCheckPending, watchedPages } from '../drift/watch.js';
+import { firstCheck, readLinks } from '../drift/first-check.js';
+import { watchedPages } from '../drift/watch.js';
 import { defineReview, reviewable, seen } from './review.js';
 import { config, confluence, jira, needsAccess, store } from './shared.js';
 import { atLeast } from '../drift/config.js';
@@ -29,7 +30,7 @@ function demoView(demo, canOpen = () => true) {
 
 // Shows the pages as being checked straight away, rather than when the job gets its turn
 async function startCheck(records, options) {
-  await Promise.all(records.map(({ error, ...r }) => store.savePage({ ...r, state: 'checking', at: new Date().toISOString() })));
+  await Promise.all(records.map(({ error, ...r }) => store.savePage({ ...r, ...(r.state === 'done' ? { checked: true } : {}), state: 'checking', at: new Date().toISOString() })));
   await queueCheck({ pageIds: records.map(r => r.pageId), ...options });
 }
 
@@ -42,10 +43,10 @@ async function pagesFor(projectKey) {
 
 // The client answers page: what was sent, how much is answered, and how many new questions could go out.
 // `findings` are the ones this person may see
-async function clientView(sent, findings) {
+async function clientView(sent, findings, pending) {
   const byId = new Map(findings.map(f => [f.id, f]));
   return {
-    toAsk: questionsToAsk(findings).length,
+    toAsk: pending ? 0 : questionsToAsk(findings).length, // half a list of questions is no use to a client
     ...(sent ? { page: { title: sent.title, url: sent.url, at: sent.at, asked: sent.questions.length, answered: sent.questions.filter(q => byId.get(q.id)?.answer).length } } : {}),
   };
 }
@@ -58,18 +59,18 @@ resolver.define('overview', async req => {
   const cfg = await config();
   const shown = findings.filter(f => f.status !== 'open' || atLeast(f.confidence, cfg.findings.minConfidence));
   // the trend is the whole project's, so it is worked out from everything; the page shows this person's share
-  const all = alignment({ links, findings: shown }, cfg.score.countFrom);
-  const pending = firstCheckPending(pages); // a score before the first check is finished would count unread tickets as fine
-  const trend = pending ? await store.scores(projectKey) : await recordScore(store, projectKey, all);
+  const all = alignment({ links: readLinks(links, pages), findings: shown }, cfg.score.countFrom);
+  const pending = firstCheck(pages); // no score, totals, hours or cost until this is null
+  const trend = pending ? [] : await recordScore(store, projectKey, all);
   const can = await seen(shown, { issueKeys: links.map(l => l.issueKey), pageIds: [...links, ...pages, ...Object.values(demo?.pages ?? {}).map(p => ({ pageId: p.id })), ...(sent ? [sent] : [])].map(p => p.pageId) });
   const mine = links.filter(l => can.tickets.has(l.issueKey) && can.canOpen(l.pageId));
   const seesAll = mine.length === links.length && can.shown.length === shown.length;
-  const score = seesAll ? all : alignment({ links: mine, findings: can.shown }, cfg.score.countFrom);
+  const score = seesAll ? all : alignment({ links: readLinks(mine, pages), findings: can.shown }, cfg.score.countFrom);
   // a project of the demo client was loaded from the Workverse page, so its inbox doesn't offer Drift's own demo
   const partOf = setup?.projects?.includes(projectKey) ? setup.name : null;
   return {
-    projectKey, partOf, demo: demoView(demo, can.canOpen), pages: pages.filter(p => can.canOpen(p.pageId)), score, pending, trend: seesAll ? trend : [], cost: cfg.cost,
-    client: await clientView(sent && can.canOpen(sent.pageId) ? sent : null, can.shown), ...reviewable(shown, can),
+    projectKey, partOf, demo: demoView(demo, can.canOpen), pages: pages.filter(p => can.canOpen(p.pageId)), pending, score: pending ? null : score, trend: seesAll ? trend : [], cost: pending ? null : cfg.cost,
+    client: await clientView(sent && can.canOpen(sent.pageId) ? sent : null, can.shown, pending), ...reviewable(shown, can),
   };
 });
 
@@ -103,6 +104,7 @@ function homeSpace(links) {
 resolver.define('sendQuestions', async req => {
   const projectKey = projectKeyOf(req);
   try {
+    if (firstCheck(await watchedPages(store, projectKey))) return { error: "Drift hasn't read all of this project's pages yet, so its list of questions isn't complete yet." };
     // only what this person can see: the page goes to a client, under their name
     const { shown: findings } = await seen(await store.findingsForProject(projectKey));
     const questions = questionsToAsk(findings);

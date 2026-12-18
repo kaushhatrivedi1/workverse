@@ -26,9 +26,6 @@ export async function watchedPages(store, projectKey) {
   return [...list.values()].sort((a, b) => a.title.localeCompare(b.title));
 }
 
-/** Pages whose very first check has started but not finished: until then, "no gaps" only means "not looked yet". */
-export const firstCheckPending = pages => pages.some(p => ['checking', 'failed'].includes(p.state) && !p.checked);
-
 /** Reads the pages and checks whatever changed on them, in one go. See checkStep. @returns {Promise<Error[]>} what went wrong */
 export const checkPages = async input => (await checkStep({ ...input, tries: MAX_TRIES })).errors;
 
@@ -55,7 +52,7 @@ export async function checkStep({ pageIds = [], full = false, todo = [], carried
     // a page the app has never read stays unknown: its title may be private
     const record = await store.getPage(id);
     const gone = e.status === 404 || e.status === 403;
-    if (record) await store.savePage({ ...record, state: 'failed', at: new Date().toISOString(), error: gone ? 'This page was deleted, or the app has no access to it.' : e.message });
+    if (record) await store.savePage({ ...record, state: 'failed', at: new Date().toISOString(), gone, error: gone ? 'This page was deleted, or the app has no access to it.' : e.message });
     if (!gone) { console.error(`Page ${id}: ${e.message}`); unread.push(e); }
     return null;
   });

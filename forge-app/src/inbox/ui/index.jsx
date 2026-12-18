@@ -5,10 +5,7 @@ import { call, errorText } from './call.js';
 import { Review } from './review.jsx';
 import { CONFIDENCE, TYPES } from './types.js';
 import { hoursSaved, savings } from '../../drift/cost.js';
-
-// a page check that has said nothing for this long isn't coming back
-const STUCK = 60 * 60 * 1000; // pages wait their turn, and a slow AI can take minutes per section
-const isChecking = p => p.state === 'checking' && Date.now() - new Date(p.at) < STUCK;
+import { isChecking } from '../../drift/first-check.js';
 
 function App() {
   const [data, setData] = useState(null);
@@ -16,7 +13,7 @@ function App() {
   useEffect(() => { invoke('overview').then(setData, e => setError(errorText(e))); }, []);
 
   // Pages are checked in the background, so keep asking: often while one is being checked, otherwise now and then
-  const busy = Boolean(data?.pages.some(isChecking));
+  const busy = Boolean(data?.pages.some(p => isChecking(p)));
   useEffect(() => {
     if (!data) return undefined;
     const timer = setTimeout(() => invoke('overview').then(setData, () => setData(d => ({ ...d }))), busy ? 4000 : 20000);
@@ -30,7 +27,7 @@ function App() {
   const loaded = Boolean(data.demo?.complete);
   return (
     <Stack space="space.400">
-      <Alignment score={data.score} pending={data.pending} trend={data.trend} />
+      {data.pending ? <NotFinal pending={data.pending} pages={data.pages} /> : <Alignment score={data.score} trend={data.trend} />}
       <Problems pages={data.pages} />
       {(loaded || data.pages.length > 0) && <Findings data={data} refresh={refresh} />}
       {(data.client?.page || data.client?.toAsk > 0) && <Client client={data.client} refresh={refresh} />}
@@ -111,8 +108,32 @@ function OpenIn3D({ projectKey }) {
 
 const panel = xcss({ backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.300' });
 
+const WHY = {
+  running: 'Drift is still reading some pages for the first time.',
+  stopped: "A check stopped before it finished. The watched pages below show which one. Press Check now next to it to carry on.",
+  new: "Some linked pages haven't been read yet. Press Check now next to each of them below.",
+};
+
+// Until every page has been read once there is no score, and no total, hours or cost either
+function NotFinal({ pending, pages }) {
+  const read = pages.filter(p => p.checked || p.state === 'done').length;
+  return (
+    <Box xcss={panel}>
+      <Stack space="space.200">
+        <Stack space="space.050">
+          <Text>Sprint alignment</Text>
+          <Heading size="xxlarge">Not final yet</Heading>
+          <Text>{`${WHY[pending.state]} The score, totals, hours and costs appear when every page has been read.`}</Text>
+        </Stack>
+        {pages.length > 0 && <ProgressBar value={read / pages.length} ariaLabel={`${read} of ${pages.length} pages read`} />}
+        {pages.length > 0 && <Text color="color.text.subtle">{`${read} of ${pages.length} pages read${pending.left ? `, ${pending.left} spec ${pending.left === 1 ? 'section' : 'sections'} to go` : ''}`}</Text>}
+      </Stack>
+    </Box>
+  );
+}
+
 // One number for the sprint: how many linked tickets still agree with their spec, meeting notes and API file
-function Alignment({ score, pending, trend }) {
+function Alignment({ score, trend }) {
   if (!score || score.score === null) return null;
   const tone = score.score >= 80 ? 'success' : 'default';
   const last = trend.length > 1 ? trend.at(-1).score - trend.at(-2).score : 0;
@@ -122,14 +143,12 @@ function Alignment({ score, pending, trend }) {
         <Inline spread="space-between" alignBlock="start">
           <Stack space="space.050">
             <Text>Sprint alignment</Text>
-            <Heading size="xxlarge">{pending ? 'Not final yet' : `${score.score}%`}</Heading>
-            <Text>{pending
-              ? `Drift hasn't finished its first check of this project. So far it found gaps on ${score.drifting.length} of ${score.tickets} linked tickets.`
-              : `${score.aligned} of ${score.tickets} linked tickets match their spec, meeting notes and API file.`}</Text>
+            <Heading size="xxlarge">{`${score.score}%`}</Heading>
+            <Text>{`${score.aligned} of ${score.tickets} linked tickets match their spec, meeting notes and API file.`}</Text>
           </Stack>
           {last !== 0 && <Lozenge appearance={last > 0 ? 'success' : 'removed'} isBold>{`${last > 0 ? '+' : ''}${last} since ${trend.at(-2).day}`}</Lozenge>}
         </Inline>
-        {!pending && <ProgressBar value={score.score / 100} appearance={tone} ariaLabel={`Sprint alignment ${score.score}%`} />}
+        <ProgressBar value={score.score / 100} appearance={tone} ariaLabel={`Sprint alignment ${score.score}%`} />
         {score.drifting.length > 0 && (
           <Inline space="space.100" alignBlock="center" shouldWrap>
             <Text>Drifting:</Text>
@@ -157,12 +176,13 @@ const ORDER = ['meeting_change', 'contract_mismatch', 'spec_mismatch', 'demo_gap
 const ALL = { label: 'All findings', value: '' };
 
 function Findings({ data, refresh }) {
-  const { open, hidden, projectKey, pages } = data;
+  const { open, hidden, projectKey, pages, pending } = data;
   const [only, setOnly] = useState(ALL);
   const [reviewing, setReviewing] = useState(null);
   const count = type => open.filter(f => f.type === type).length;
   const kinds = ORDER.filter(count);
-  const choices = [{ ...ALL, label: `All findings (${open.length})` }, ...kinds.map(t => ({ value: t, label: `${TYPES[t][0]} (${count(t)})` }))];
+  const counted = (label, n) => (pending ? label : `${label} (${n})`);
+  const choices = [{ ...ALL, label: counted(ALL.label, open.length) }, ...kinds.map(t => ({ value: t, label: counted(TYPES[t][0], count(t)) }))];
   const type = kinds.includes(only.value) ? only.value : ''; // the last one of a kind may just have been decided
   const rows = open.filter(f => !type || f.type === type)
     // finished tickets first: their gaps are about to be shown to the client
@@ -170,13 +190,15 @@ function Findings({ data, refresh }) {
   return (
     <Stack space="space.100">
       <Inline spread="space-between" alignBlock="center">
-        <Heading size="medium">Findings</Heading>
+        <Heading size="medium">{pending ? 'Found so far' : 'Findings'}</Heading>
         <Inline space="space.100"><OpenIn3D projectKey={projectKey} /><AskRovo projectKey={projectKey} /></Inline>
       </Inline>
-      <Savings open={open} decided={data.decided} cost={data.cost} />
-      {hidden > 0 && <Text>{hidden === 1 ? '1 finding is' : `${hidden} findings are`} hidden because you can't open the page or ticket.</Text>}
-      {!open.length && (pages.some(isChecking)
+      {pending ? open.length > 0 && <Text>You can review these now: each one shows the words it is based on. There may be more to come.</Text>
+        : <Savings open={open} decided={data.decided} cost={data.cost} />}
+      {hidden > 0 && <Text>{pending ? 'Some findings are' : hidden === 1 ? '1 finding is' : `${hidden} findings are`} hidden because you can't open the page or ticket.</Text>}
+      {!open.length && (pending?.state === 'running' || pages.some(p => isChecking(p))
         ? <Text>Checking your pages. Findings will appear here.</Text>
+        : pending ? <Text>Nothing found so far, but not every page has been read.</Text>
         : <EmptyState header="Nothing to review" description="Changes to a spec, meeting notes or API file are checked automatically. You can also open a ticket and check it." />)}
       {open.length > 0 && (
         <>
@@ -184,7 +206,7 @@ function Findings({ data, refresh }) {
           <Select inputId="only" options={choices} value={choices.find(c => c.value === type)} onChange={setOnly} />
           <DynamicTable
             rowsPerPage={25}
-            head={{ cells: [{ key: 'key', content: 'Ticket' }, { key: 'type', content: 'Type' }, { key: 'summary', content: 'Finding' }, { key: 'sure', content: 'Confidence' }, { key: 'saves', content: 'Saves' }, { key: 'review', content: '' }] }}
+            head={{ cells: [{ key: 'key', content: 'Ticket' }, { key: 'type', content: 'Type' }, { key: 'summary', content: 'Finding' }, { key: 'sure', content: 'Confidence' }, ...(pending ? [] : [{ key: 'saves', content: 'Saves' }]), { key: 'review', content: '' }] }}
             rows={rows.map(f => ({
               key: f.id,
               cells: [
@@ -192,7 +214,7 @@ function Findings({ data, refresh }) {
                 { key: 'type', content: <Lozenge appearance={TYPES[f.type][1]}>{TYPES[f.type][0]}</Lozenge> },
                 { key: 'summary', content: f.summary },
                 { key: 'sure', content: CONFIDENCE[f.confidence].split(' ')[0] },
-                { key: 'saves', content: `${hoursSaved(f, data.cost)} h` },
+                ...(pending ? [] : [{ key: 'saves', content: `${hoursSaved(f, data.cost)} h` }]),
                 { key: 'review', content: <Button spacing="compact" onClick={() => setReviewing(f)}>Review</Button> },
               ],
             }))}

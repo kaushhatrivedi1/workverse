@@ -39,6 +39,9 @@ const log = console.error, say = console.log;
 console.error = console.log = () => {};
 for (const body of forge.log.jobs.splice(0)) await app.driftWorker({ body });
 console.error = log; console.log = say;
+// there is no AI here, so most pages couldn't be read: from here on the site is as it is once they have been
+const readAll = async () => { for (const { error, left, ...p } of await store.allPages()) await store.savePage({ ...p, state: 'done', checked: true }); };
+await readAll();
 
 const links = await store.allLinks();
 const spaceKey = { 500: 'PAY', 501: 'TXN', 502: 'MOB', 503: 'PLAT' };
@@ -237,15 +240,47 @@ test('checking a ticket from its panel runs in the background, and shows each pe
   assert.ok((await panel(admin, key, 'panel')).findings.length > after.findings.length, 'an admin sees the gaps on the other project’s API');
 });
 
-test('Spec City says when a project’s first check is still running or has stopped', async () => {
-  const pages = await store.allPages(); // a Platform ticket is checked against the Payments spec too
-  const { checked, ...page } = pages.find(p => p.kind === 'spec' && spaceKey[p.spaceId] === 'PLAT');
-  const city = async () => (await main(admin, 'driftCity', { projectKey: 'PLAT' })).pending;
-  for (const p of pages) await store.savePage({ ...p, state: 'done', checked: true });
-  assert.equal(await city(), false);
-  await store.savePage({ ...page, state: 'checking' });
-  assert.equal(await city(), 'running');
-  assert.equal((await inbox(admin, 'PLAT', 'overview')).pending, true, 'the inbox agrees');
-  await store.savePage({ ...page, state: 'failed', error: 'x' });
-  assert.equal(await city(), 'stopped');
+test('until every page of a project has been read, no score, total, hours or cost leaves the back end', async () => {
+  const summed = /"(score|savings|totals|totalGaps|counts|newGaps|notListed|reworkAvoided|hours|dollars|hoursSavedIfSettledNow|cost)":(?!null)/;
+  await readAll();
+  const { checked, ...page } = (await store.allPages()).find(p => p.kind === 'spec' && spaceKey[p.spaceId] === 'PLAT');
+  const gap = await plant(links.find(l => l.pageId === page.pageId).issueKey, `unknown:${page.pageId}:z`);
+  const look = async () => ({
+    city: await main(admin, 'driftCity', { projectKey: 'PLAT' }), inbox: await inbox(admin, 'PLAT', 'overview'),
+    list: await ask(admin, 'driftListGaps', { projectKey: 'PLAT' }), recent: await ask(admin, 'driftWhatsNew', { projectKey: 'PLAT' }), ticket: await ask(admin, 'driftExplainTicket', { ticketKey: gap.issueKey }),
+  });
+  const whole = await look();
+  assert.ok(whole.city.pending === null && whole.inbox.pending === null);
+  for (const [name, r] of Object.entries(whole)) assert.match(JSON.stringify(r), summed, `${name} adds up once everything is read`);
+
+  for (const [state, says] of [['checking', 'running'], ['failed', 'stopped']]) {
+    await store.savePage({ ...page, state, at: new Date().toISOString() });
+    const part = await look();
+    assert.equal(part.city.pending.state, says);
+    assert.deepEqual(part.inbox.pending, part.city.pending, 'the inbox and Spec City agree');
+    assert.deepEqual([part.inbox.trend, part.inbox.client.toAsk], [[], 0]);
+    for (const [name, { sinceHours, ...r }] of Object.entries(part)) {
+      assert.ok(!summed.test(JSON.stringify(r)), `${name} gave ${JSON.stringify(r).match(summed)?.[0]} from an unfinished check`);
+      assert.ok(JSON.stringify(r).includes(gap.summary), `${name} still shows a gap already found`);
+    }
+    assert.match((await inbox(admin, 'PLAT', 'sendQuestions')).error, /hasn't read all/);
+    const { company } = await main(admin, 'company');
+    assert.deepEqual(company.teams.filter(t => t.checking).map(t => t.key), ['PLAT']);
+    assert.ok(!company.open.some(t => t.gaps && t.id.startsWith('PLAT-')) && company.open.some(t => t.gaps));
+  }
+  await readAll();
+});
+
+test('linking a page Drift has never read starts its check', async () => {
+  const link = links.find(l => l.issueKey.startsWith('PLAT-') && spaceKey[l.spaceId] === 'PLAT');
+  const at = `drift:page:${link.pageId}`;
+  assert.ok(forge.kv.has(at));
+  forge.kv.delete(at);
+  assert.deepEqual((await main(admin, 'driftCity', { projectKey: 'PLAT' })).pending, { state: 'new' });
+  forge.log.jobs.length = 0;
+  const linked = await panel(admin, link.issueKey, 'link', { pageId: link.pageId, section: link.sectionId });
+  assert.ok(!linked.error, linked.error);
+  assert.deepEqual(forge.log.jobs.splice(0), [{ pageIds: [link.pageId], full: true }]);
+  assert.equal((await main(admin, 'driftCity', { projectKey: 'PLAT' })).pending.state, 'running');
+  await readAll();
 });

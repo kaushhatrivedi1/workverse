@@ -9,7 +9,8 @@ import { memoryBackend } from './memory-backend.js';
 import { createStore } from './store.js';
 import { sameButForTypos } from './text.js';
 import { checkUnknowns } from './unknowns.js';
-import { checkPages, checkStep, firstCheckPending, isWatched } from './watch.js';
+import { firstCheck } from './first-check.js';
+import { checkPages, checkStep, isWatched } from './watch.js';
 
 // ---- telling harmless edits from real ones ----
 test('a fixed typo, spacing or punctuation is harmless', () => {
@@ -293,10 +294,10 @@ test('a check done in steps finds the same as one done in one go, and says what 
   assert.ok(ids.length && steps.length >= 3);
   assert.deepEqual(ids, whole.ids);
   assert.ok(steps.every(x => x.asked <= 2), 'one section, or the meeting notes, in each step');
-  assert.ok(firstCheckPending(steps[0].pages), 'not finished yet, so no score');
+  assert.equal(firstCheck(steps[0].pages)?.state, 'running', 'not finished yet, so no score');
   assert.equal(steps[0].pages.find(p => p.pageId === '10').left, 2);
   const last = await s.store.allPages();
-  assert.ok(last.every(p => p.state === 'done' && p.checked && !p.left) && !firstCheckPending(last));
+  assert.ok(last.every(p => p.state === 'done' && p.checked && !p.left) && !firstCheck(last));
   await s.check('10');
   assert.equal(s.asked.length, 0, 'what was read is remembered');
 });

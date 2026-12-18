@@ -141,12 +141,14 @@ export async function readCompany({ jira, confluence, setup, today = isoDay(Date
 
 /**
  * Adds Drift's open gaps to the open tickets, so the City and People can show which work has drifted. Only tickets this
- * person can already see are marked, so nothing about other projects leaks through a count.
+ * person can already see are marked, so nothing about other projects leaks through a count. `unfinished` lists the
+ * projects Drift is still checking for the first time: their counts would be too low, so they say that instead.
  */
-export function withGaps(company, findings) {
+export function withGaps(company, findings, unfinished = []) {
   const count = new Map();
-  for (const f of findings) count.set(f.issueKey, (count.get(f.issueKey) ?? 0) + 1);
-  return { ...company, open: company.open.map(t => (count.has(t.id) ? { ...t, gaps: count.get(t.id) } : t)) };
+  const early = new Set(unfinished);
+  for (const f of findings) if (!early.has(f.issueKey.slice(0, f.issueKey.lastIndexOf('-')))) count.set(f.issueKey, (count.get(f.issueKey) ?? 0) + 1);
+  return { ...company, teams: company.teams.map(t => (early.has(t.key) ? { ...t, checking: true } : t)), open: company.open.map(t => (count.has(t.id) ? { ...t, gaps: count.get(t.id) } : t)) };
 }
 
 /** Spec pages under a project's specs page that no epic links to yet: agreed work nobody has planned. */

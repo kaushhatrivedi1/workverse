@@ -104,7 +104,8 @@ export function createStore(backend) {
 
     // one alignment score a day per project, for the trend line
     saveScore: (projectKey, score) => backend.set(`drift:score:${projectKey}:${score.day}`, score),
-    scores: async projectKey => (await values(`drift:score:${projectKey}:`)).sort((a, b) => a.day.localeCompare(b.day)),
+    // scores without `full` are from before it was recorded, when an unfinished check still got one: nobody can tell them apart
+    scores: async projectKey => (await values(`drift:score:${projectKey}:`)).filter(s => s.full).sort((a, b) => a.day.localeCompare(b.day)),
 
     // what "Load demo data" has created so far
     getDemo: projectKey => backend.get(demoKey(projectKey)),

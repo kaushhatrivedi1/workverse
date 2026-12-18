@@ -3,7 +3,7 @@ import Resolver from '@forge/resolver';
 import { linkTicket, pageSections, suggestLink, unlinkTicket } from '../drift/analyse.js';
 import { defineReview, mustEdit, seen } from './review.js';
 import { confluence, isOpen, jira, needsAccess, store } from './shared.js';
-import { queueTicketCheck } from './watcher.js';
+import { queueCheck, queueTicketCheck } from './watcher.js';
 
 // the ticket comes from Jira's own context, never from what the panel sends
 const here = req => ({ issueKey: req.context.extension.issue.key, projectKey: req.context.extension.project.key });
@@ -45,7 +45,11 @@ define('link', async req => {
   const { issueKey } = here(req);
   const { pageId, section } = req.payload;
   await mustEdit(issueKey);
-  await linkTicket({ issueKey, pageId, section, accountId: req.context.accountId, confluence: confluence(), store });
+  const link = await linkTicket({ issueKey, pageId, section, accountId: req.context.accountId, confluence: confluence(), store });
+  if (!(await store.getPage(link.pageId))) { // a page Drift has never read: check it, so the project's score means something
+    await store.savePage({ pageId: link.pageId, title: link.pageTitle, url: link.pageUrl, spaceId: link.spaceId, kind: 'spec', state: 'checking', at: new Date().toISOString() });
+    await queueCheck({ pageIds: [link.pageId], full: true });
+  }
   return view(issueKey);
 });
 

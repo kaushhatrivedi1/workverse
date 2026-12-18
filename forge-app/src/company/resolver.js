@@ -5,6 +5,8 @@ import api from '@forge/api';
 import { kvsBackend } from '../drift/kvs-backend.js';
 import { atLeast } from '../drift/config.js';
 import { seen } from '../inbox/review.js';
+import { firstCheck } from '../drift/first-check.js';
+import { watchedPages } from '../drift/watch.js';
 import { config, needsAccess, store } from '../inbox/shared.js';
 import { queueCheck } from '../inbox/watcher.js';
 import { companyConfluence, companyJira } from './atlassian.js';
@@ -53,7 +55,8 @@ export function defineCompany(resolver, site) {
       readCompany({ jira: jira(), confluence: confluence(), setup }), config(), Promise.all(setup.projects.map(k => store.findingsForProject(k))),
     ]);
     const open = lists.flat().filter(f => f.status === 'open' && atLeast(f.confidence, cfg.findings.minConfidence));
-    return { company: withGaps(company, (await seen(open)).shown) };
+    const unfinished = (await Promise.all(setup.projects.map(async k => (firstCheck(await watchedPages(store, k)) ? k : null)))).filter(Boolean);
+    return { company: withGaps(company, (await seen(open)).shown, unfinished) };
   }));
 
   // what loading needs: a Jira project and a Confluence space for each of the client's projects, and a Jira admin

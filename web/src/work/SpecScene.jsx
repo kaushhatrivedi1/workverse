@@ -334,13 +334,13 @@ function Building({ lot, selected, hovered, hoverBand, dimmed, fresh, rise, onCl
         <meshBasicMaterial color={col} transparent opacity={0} depthWrite={false} toneMapped={false} />
       </mesh>
       <Html position={[0, h + 2.8, 0]} center zIndexRange={[3, 0]} style={{ pointerEvents: 'none' }}>
-        <div ref={tag} className={`tag ${e.state}`}><b>{e.key}</b>{e.gaps.length > 0 && <i>{e.gaps.length}</i>}</div>
+        <div ref={tag} className={`tag ${e.state}`}><b>{e.key}</b>{e.gaps.length > 0 && e.hours !== null && <i>{e.gaps.length}</i>}</div>
       </Html>
       <Html position={[0, h + (beamH || 4) + 4, 0]} center style={{ pointerEvents: 'none', display: hovered ? 'block' : 'none' }} zIndexRange={[5, 0]}>
         <div className="tip spec-tip">
           <b>{e.key} · {e.summary}</b>
-          <span style={{ color: col }}>{label}{e.gaps.length ? ` · ${e.hours} h of rework at stake` : ''}</span>
-          {hoverGap && <><span className="tip-gap">Gap {e.gaps.indexOf(hoverGap) + 1} of {e.gaps.length}: {hoverGap.summary}</span><em>Click these windows to read the source</em></>}
+          <span style={{ color: col }}>{label}{e.gaps.length && e.hours !== null ? ` · ${e.hours} h of rework at stake` : ''}</span>
+          {hoverGap && <><span className="tip-gap">{e.hours === null ? 'Found so far' : `Gap ${e.gaps.indexOf(hoverGap) + 1} of ${e.gaps.length}`}: {hoverGap.summary}</span><em>Click these windows to read the source</em></>}
         </div>
       </Html>
     </group>
@@ -416,7 +416,8 @@ export default function SpecScene({ lots, districts, sel, hover, hoverBand, only
   }), [lots]);
   const real = !blocky && theme.landmarks === 'place';
   const tallest = useMemo(() => list.reduce((m, l) => (l.h > (m?.h ?? 0) ? l : m), null)?.e.key, [lots]);
-  const perSource = Object.fromEntries(Object.keys(SOURCES).map(id => [id, list.reduce((n, l) => n + l.e.gaps.filter(g => sourceOf(g.type) === id).length, 0)]));
+  // hours are null until the project has been checked in full: nothing is added up before then
+  const perSource = list.some(l => l.e.hours === null) ? {} : Object.fromEntries(Object.keys(SOURCES).map(id => [id, list.reduce((n, l) => n + l.e.gaps.filter(g => sourceOf(g.type) === id).length, 0)]));
   return (
     <>
       {theme.landmarks === 'abstract' ? <Sky /> : <SpecSky theme={theme} />}
@@ -440,7 +441,7 @@ export default function SpecScene({ lots, districts, sel, hover, hoverBand, only
       {real && <Streetscape districts={districts} theme={theme} />}
       {!real && <Grid position-y={0.05} infiniteGrid cellSize={blocky ? 2 : 4} cellThickness={0.5} cellColor={theme.grid[0]} sectionSize={blocky ? 12 : 24} sectionThickness={1} sectionColor={theme.grid[1]} fadeDistance={360} fadeStrength={1.6} followCamera={false} raycast={() => null} />}
       <Scenery theme={theme} blocky={blocky} />
-      {Object.keys(SOURCES).map(id => <Source key={id} id={id} count={perSource[id]} pulse={pulse} onOpen={onSource} place={theme.landmarks === 'place'} blocky={blocky} />)}
+      {Object.keys(SOURCES).map(id => <Source key={id} id={id} count={perSource[id] ?? 0} pulse={pulse} onOpen={onSource} place={theme.landmarks === 'place'} blocky={blocky} />)}
       {districts.map(d => <District key={d.name} d={d} real={real} />)}
       {list.map(l => (
         <Building key={l.e.key} lot={l} theme={theme} real={real} tallest={tallest === l.e.key} rise={t0 + l.order * 0.09} selected={sel === l.e.key} hovered={hover === l.e.key} hoverBand={hover === l.e.key ? hoverBand : -1} blocky={blocky} fresh={fresh.has(l.e.key)}

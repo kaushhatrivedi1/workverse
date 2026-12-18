@@ -8,7 +8,7 @@ import { createStore } from './store.js';
 const refuse = status => { throw Object.assign(new Error('no'), { status }); };
 
 // Two tickets linked to a spec, one linked to a page only some people can open, and one with no spec
-async function site({ sprint = [], canOpen = ['1', '2', '3'], noSprints = false, keys = ['AC-1', 'AC-2', 'AC-3', 'AC-4'], browse = true } = {}) {
+async function site({ sprint = [], canOpen = ['1', '2', '3'], noSprints = false, read = true, keys = ['AC-1', 'AC-2', 'AC-3', 'AC-4'], browse = true } = {}) {
   const store = createStore(memoryBackend());
   const link = (issueKey, pageId) => store.saveLink({ issueKey, pageId, pageTitle: `Page ${pageId}`, pageUrl: `https://x/${pageId}`, spaceId: '7', heading: 'Export', sectionId: 'export' });
   await Promise.all([link('AC-1', '1'), link('AC-2', '1'), link('AC-3', '2'), link('ACE-1', '1')]);
@@ -24,7 +24,9 @@ async function site({ sprint = [], canOpen = ['1', '2', '3'], noSprints = false,
   await add('spec_mismatch', 'AC-3', '2');
   await add('spec_mismatch', 'ACE-1', '1');
   await store.savePage({ pageId: '1', title: 'Page 1', url: 'https://x/1', spaceId: '7', kind: 'spec', state: 'done', at: '2026-12-12T00:00:00Z' });
-  await store.savePage({ pageId: '3', title: 'Call', url: 'https://x/3', spaceId: '7', kind: 'meeting', state: 'failed', at: '2026-12-12T00:00:00Z', error: 'It broke.' });
+  const call = { pageId: '3', title: 'Call', url: 'https://x/3', spaceId: '7', kind: 'meeting', at: '2026-12-12T00:00:00Z' };
+  await store.savePage(read ? { ...call, state: 'done' } : { ...call, state: 'failed', error: 'It broke.' });
+  if (read) await store.savePage({ pageId: '2', title: 'Page 2', url: 'https://x/2', spaceId: '7', kind: 'spec', state: 'done', at: '2026-12-12T00:00:00Z' });
   const jira = {
     issues: async wanted => wanted.filter(k => keys.includes(k)).map(key => ({ key, summary: `Ticket ${key}` })),
     canBrowse: async () => browse,
@@ -59,11 +61,23 @@ test('without a sprint, or on a site that has none, every unfinished ticket is c
 });
 
 test('a failed check is passed on, so no gaps is never mistaken for all clear', async () => {
-  const { app } = await site();
+  const { app } = await site({ read: false });
   const { pageChecks } = await listGaps({ projectKey: 'AC', ...app });
   assert.equal(pageChecks.find(p => p.page === 'Call').problem, 'It broke.');
   assert.equal(pageChecks.find(p => p.page === 'Page 1').problem, undefined);
   assert.match(pageChecks.find(p => p.page === 'Page 2').problem, /Not checked yet/);
+});
+
+test('until every page has been read, the gaps found so far come without totals, hours or cost', async () => {
+  const { app } = await site({ read: false });
+  const answers = [await listGaps({ projectKey: 'AC', ...app }), await recentGaps({ projectKey: 'AC', ...app }), await explainTicket({ issueKey: 'AC-1', ...app })];
+  for (const r of answers) {
+    assert.match(r.firstCheck, /hasn't read all/);
+    assert.ok(JSON.stringify(r).includes('meeting_change on AC-1'), 'a gap already found is still told');
+    assert.ok(!/totalGaps|counts|newGaps|notListed|reworkAvoided|hoursSaved|dollars/.test(JSON.stringify(r)));
+  }
+  const { app: done } = await site();
+  assert.equal((await listGaps({ projectKey: 'AC', ...done })).firstCheck, undefined);
 });
 
 test('nothing from a page the person cannot open is passed on', async () => {

@@ -146,6 +146,7 @@ function FeatureCard({ c, e, onClose }) {
       <h2>{e.url ? <a className="key" href={e.url} onClick={ev => { ev.preventDefault(); openLink(e.url); }} title="Open the epic in Jira">{e.key}</a> : <span className="key">{e.key}</span>}{e.title}</h2>
       <p className="outcome" style={{ '--o': OUTCOME[e.outcome][0] }}><i />{OUTCOME[e.outcome][1]} · {fmt(Date.parse(e.start))} – {e.end ? fmt(Date.parse(e.end)) : 'now'}</p>
       <div className="f-stats"><span><b>{e.done}/{e.stories}</b>stories done</span><span><b>{e.points}</b>points</span><span><b>{e.prs}</b>pull requests</span></div>
+      {team.checking && <div className="f-block"><span className="lbl">Drift</span><div className="muted small">Still checking this project. What no longer matches its specs is counted here when that has finished.</div><a href={`#spec/${team.key}`}>See what it found so far in Spec City →</a></div>}
       {gapped.length > 0 && (
         <div className="f-block gaps"><span className="lbl">Drift</span>
           <b>{gapped.reduce((a, t) => a + t.gaps, 0)} open gaps on {gapped.length} {gapped.length === 1 ? 'ticket' : 'tickets'}</b>
