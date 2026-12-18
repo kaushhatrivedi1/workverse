@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Button, DynamicTable, EmptyState, Heading, Inline, LineChart, ProgressBar, xcss, Label, Link, LoadingButton, Lozenge, ModalTransition, SectionMessage, Select, Spinner, Stack, Text, User } from '@forge/react';
-import { invoke, rovo } from '@forge/bridge';
+import { invoke, rovo, router } from '@forge/bridge';
 import { call, errorText } from './call.js';
 import { Review } from './review.jsx';
 import { CONFIDENCE, TYPES } from './types.js';
@@ -36,7 +36,8 @@ function App() {
       {(data.client?.page || data.client?.toAsk > 0) && <Client client={data.client} refresh={refresh} />}
       {data.decided.length > 0 && <Decided decided={data.decided} refresh={refresh} />}
       {data.pages.length > 0 && <Pages pages={data.pages} onPages={pages => onLoad({ pages })} />}
-      {loaded ? <DemoLoaded demo={data.demo} onLoad={onLoad} /> : <DemoLoader demo={data.demo} onLoad={onLoad} />}
+      {data.partOf && !data.demo ? <Text color="color.text.subtle">{`This project is one of ${data.partOf}'s. Open Workverse from the Apps menu to see all of them together.`}</Text>
+        : loaded ? <DemoLoaded demo={data.demo} onLoad={onLoad} /> : <DemoLoader demo={data.demo} onLoad={onLoad} />}
     </Stack>
   );
 }
@@ -100,6 +101,14 @@ function AskRovo({ projectKey }) {
   return <>{error && <Text>{error}</Text>}<Button onClick={ask}>Ask Rovo</Button></>;
 }
 
+// Opens this project's findings as a 3D city, on the app's Workverse page (one project page per app is all Forge allows)
+function OpenIn3D({ projectKey }) {
+  const [error, setError] = useState(null);
+  const open = () => router.navigate({ target: 'module', moduleKey: 'workverse-page', path: `/spec/${projectKey}` })
+    .then(() => setError(null), e => setError(errorText(e)));
+  return <>{error && <Text>{error}</Text>}<Button onClick={open}>Open in 3D</Button></>;
+}
+
 const panel = xcss({ backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.300' });
 
 // One number for the sprint: how many linked tickets still agree with their spec, meeting notes and API file
@@ -160,7 +169,7 @@ function Findings({ data, refresh }) {
     <Stack space="space.100">
       <Inline spread="space-between" alignBlock="center">
         <Heading size="medium">Findings</Heading>
-        <AskRovo projectKey={projectKey} />
+        <Inline space="space.100"><OpenIn3D projectKey={projectKey} /><AskRovo projectKey={projectKey} /></Inline>
       </Inline>
       <Savings open={open} decided={data.decided} cost={data.cost} />
       {hidden > 0 && <Text>{hidden === 1 ? '1 finding is' : `${hidden} findings are`} hidden because you can't open the page or ticket.</Text>}

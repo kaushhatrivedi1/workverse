@@ -263,7 +263,7 @@ function Building({ lot, t, selected, hovered, dimmed, onClick, onHover }) {
   useFrame((st, dt) => {
     const span = Math.max(day, end - s);
     let gr = THREE.MathUtils.clamp((t - s) / span, 0, 1);
-    if (e.outcome === 'in-progress') gr = Math.min(gr, Math.max(0.2, e.done / e.stories));
+    if (e.outcome === 'in-progress') gr = Math.min(gr, Math.max(0.2, e.done / (e.stories || 1)));
     if (e.outcome === 'abandoned') gr = Math.min(gr, 0.45);
     const target = t < s ? 0.0001 : Math.max(0.06, gr);
     const k = 1 - Math.exp(-dt * 5);
@@ -273,7 +273,7 @@ function Building({ lot, t, selected, hovered, dimmed, onClick, onHover }) {
     g.current.visible = ny > 0.005;
     const u = facade.userData.u;
     u.uTop.value = h * ny;
-    u.uLit.value = t >= end && e.outcome !== 'in-progress' ? e.done / e.stories : (e.done / e.stories) * Math.min(1, gr);
+    u.uLit.value = t >= end && e.outcome !== 'in-progress' ? e.done / (e.stories || 1) : (e.done / (e.stories || 1)) * Math.min(1, gr);
     u.uSel.value += ((selected ? 1 : hovered ? 0.6 : 0) - u.uSel.value) * k;
     u.uDim.value += ((dimmed && !selected ? 1 : 0) - u.uDim.value) * k;
     const building = t >= s && (e.outcome === 'in-progress' || t < end);

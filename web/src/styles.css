@@ -645,3 +645,31 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .jp footer .btn.ghost { background: #f1f2f4; color: #172b4d; }
 .jp-run { color: #0055cc; font-weight: 600; margin-right: auto; }
 .jp-ok { color: #216e4e; font-weight: 600; margin-right: auto; }
+
+/* Loading the company into Jira and Confluence, and errors from writing to them */
+.error-text { color: var(--fault); font-size: 13px; margin: 6px 0 0; }
+.load-progress { display: grid; gap: 6px; width: 100%; max-width: 420px; }
+.load-progress progress { width: 100%; height: 8px; accent-color: var(--tech); }
+.empty-hero .note { text-align: left; width: 100%; display: grid; gap: 6px; }
+.empty-hero .note select { background: var(--panel-solid); color: var(--text); border: 1px solid var(--edge-2); border-radius: 8px; padding: 6px 8px; font: inherit; }
+
+/* One client, several projects */
+.project-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.project-tabs a { font-size: 12px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--edge-2); color: var(--dim); text-decoration: none; }
+.project-tabs a:hover { color: var(--text); }
+.project-tabs a.on { color: var(--ink); background: var(--line); border-color: var(--line); }
+.checklist { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.checklist th { color: var(--dim); font-weight: 500; padding: 4px 8px; border-bottom: 1px solid var(--edge); }
+.checklist td { padding: 6px 8px; vertical-align: top; border-bottom: 1px solid var(--edge); }
+.empty-hero.loader { max-width: 760px; margin-top: 8vh; }
+.empty-hero.loader h2 { font-size: 34px; }
+.empty-hero.loader a { color: var(--tech); }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--line); cursor: pointer; text-decoration: underline; }
+.team h3 .link-btn { margin-left: 4px; font-size: 12px; font-weight: 400; white-space: nowrap; text-decoration: none; }
+.team h3 .link-btn:hover { text-decoration: underline; }
+.team h3 .muted { white-space: nowrap; }
+.page-head > .btn { white-space: nowrap; flex: none; }
+.drifted { display: block; color: var(--fault); margin: 4px 0; }
+.f-block.gaps b { color: var(--fault); }
+.samples .pill.on { border-color: var(--line); color: var(--text); background: rgba(143, 211, 255, 0.12); }
+.spec-card p a { color: var(--line); }

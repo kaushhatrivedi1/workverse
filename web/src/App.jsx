@@ -6,17 +6,27 @@ import Incidents from './ui/Incidents.jsx';
 import FloorStrip from './ui/FloorStrip.jsx';
 import Builder from './builder/Builder.jsx';
 import Search from './ui/Search.jsx';
-import { api } from './api.js';
+import { api, inForge, startRoute } from './api.js';
 import { indexAnalysis, stateAt } from './model.js';
 import PlanPage from './work/Plan.jsx';
 import PeoplePage from './work/People.jsx';
 import CityPage from './work/City.jsx';
 import SpecCityPage from './work/SpecCity.jsx';
+import SiteLoader from './work/SiteLoader.jsx';
 import { Nav } from './work/Shell.jsx';
 
+const HOME = 'plan';
+
 export default function App() {
-  const [route, setRoute] = useState(() => location.hash.slice(1) || 'plan');
-  useEffect(() => { const f = () => setRoute(location.hash.slice(1) || 'plan'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  const [route, setRoute] = useState(() => location.hash.slice(1) || HOME);
+  const [ready, setReady] = useState(!inForge);
+  useEffect(() => { const f = () => setRoute(location.hash.slice(1) || HOME); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  // opened at a sub-path inside Jira (e.g. /spec/DD): start there
+  useEffect(() => {
+    if (!inForge) return;
+    startRoute().then(r => { if (r && !location.hash) { location.hash = r; setRoute(r); } }, () => {}).finally(() => setReady(true));
+  }, []);
+  if (!ready) return <div className="boot"><div className="boot-mark" /><span>Loading…</span></div>;
   if (route === 'build') return <Builder />;
   if (route === 'plan') return <PlanPage />;
   if (route === 'people') return <PeoplePage />;
@@ -33,14 +43,15 @@ function SiteView({ id }) {
   const [time, setTime] = useState(null);
   const [focus, setFocus] = useState(null);
   const [selection, setSelection] = useState(null);
+  const [again, setAgain] = useState(0); // bumped to read the building afresh
   const [tour, setTour] = useState(null); // index into the live incidents while the guided tour runs
 
   useEffect(() => {
-    setSite(null); setAnalysis(null); setFocus(null); setSelection(null);
+    setSite(null); setAnalysis(null); setFocus(null); setSelection(null); setError(null);
     Promise.all([api.site(id), api.analysis(id), api.sites()])
       .then(([s, a, list]) => { setSite(s); setAnalysis(a); setTime(a.now); setSites(list); })
       .catch(e => setError(e.message));
-  }, [id]);
+  }, [id, again]);
 
   const ix = useMemo(() => site && analysis && indexAnalysis(site, analysis), [site, analysis]);
   const state = useMemo(() => analysis && time && stateAt(analysis, time), [analysis, time]);
@@ -60,6 +71,7 @@ function SiteView({ id }) {
     return () => clearTimeout(t);
   }, [tour]);
 
+  if (error && inForge) return <SiteLoader reason={error} onLoaded={() => setAgain(n => n + 1)} />;
   if (error) return <div className="boot"><b>Couldn’t load this building</b><span>{error}</span><a className="btn" href="#build">Add a building</a></div>;
   if (!site || !state) return <div className="boot"><div className="boot-mark" /><span>Loading building…</span></div>;
 

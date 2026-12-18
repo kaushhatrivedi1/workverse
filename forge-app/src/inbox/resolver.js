@@ -1,6 +1,8 @@
 // Back end of the Drift inbox page.
 import Resolver from '@forge/resolver';
+import { SETUP_KEY } from '../company/load.js';
 import { isComplete, loadDemo } from '../demo-data/load.js';
+import { kvsBackend } from '../drift/kvs-backend.js';
 import { tickets } from '../demo-data/scenario.js';
 import { applyAnswers, questionsPage, questionsToAsk, readAnswers } from '../drift/answers.js';
 import { alignment, recordScore } from '../drift/score.js';
@@ -43,12 +45,14 @@ const resolver = new Resolver();
 
 resolver.define('overview', async req => {
   const projectKey = projectKeyOf(req);
-  const [demo, findings, pages, links] = await Promise.all([store.getDemo(projectKey), store.findingsForProject(projectKey), watchedPages(store, projectKey), store.linksForProject(projectKey)]);
+  const [demo, findings, pages, links, setup] = await Promise.all([store.getDemo(projectKey), store.findingsForProject(projectKey), watchedPages(store, projectKey), store.linksForProject(projectKey), kvsBackend.get(SETUP_KEY)]);
   const cfg = await config();
   const shown = findings.filter(f => f.status !== 'open' || atLeast(f.confidence, cfg.findings.minConfidence));
   const score = alignment({ links, findings: shown }, cfg.score.countFrom);
   const trend = await recordScore(store, projectKey, score);
-  return { projectKey, demo: demoView(demo), pages, score, trend, cost: cfg.cost, client: await clientView(projectKey, shown), ...(await reviewable(shown)) };
+  // a project of the demo client was loaded from the Workverse page, so its inbox doesn't offer Drift's own demo
+  const partOf = setup?.projects?.includes(projectKey) ? setup.name : null;
+  return { projectKey, partOf, demo: demoView(demo), pages, score, trend, cost: cfg.cost, client: await clientView(projectKey, shown), ...(await reviewable(shown)) };
 });
 
 defineReview(resolver, (req, issueKey) => issueKey.startsWith(`${projectKeyOf(req)}-`));

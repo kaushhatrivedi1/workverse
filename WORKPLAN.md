@@ -48,10 +48,13 @@ Pitch line: **"It finds what your team doesn't know yet, before the sprint, not 
 | S1 | Demo check | At sprint end, compare done tickets (and linked PR descriptions if available) with the spec section; list gaps. |
 | S2 | Rovo agent | Agent that answers "What don't we know yet about this sprint?" using the same findings store. Rovo actions wrap the same functions. |
 | S3 | Visuals hook | Optional: feed findings into the existing 3D visuals. |
+| S4 | Workverse on Jira and Confluence (added 18 Dec) | One connected demo: a made-up client, Harbourline, with four projects (Payments, Transactions, Mobile, Platform). Each has its own Jira project, Confluence space, people, specs, API file and meeting notes, with tickets and features that depend on other projects. A Jira admin loads it once; from then on Plan, People, City, Spec City and Drift only read Jira and Confluence. Plan starts from a Confluence spec; its Approve creates the epic and stories and links them for Drift. Onboard, leave and offboard write to the team page and Jira. Site loads a sample building and its service tickets into a fifth project. Saved AI answers are a setting, on by default. Code in `forge-app/src/company`. |
 
 ### Out
 
-Planner (spec into tickets), Site/building module, People/leave/onboarding, GitHub write access, ticket readiness scoring as a feature of its own (fold simple field checks into M2).
+GitHub write access, ticket readiness scoring as a feature of its own (fold simple field checks into M2).
+
+On 18 Dec the Planner, People/leave/onboarding and Site inside Jira moved from Out to S4, and the 19 Dec feature freeze was lifted.
 
 ## 4. Finding types
 
@@ -132,7 +135,7 @@ Rules for the comparison step:
 | 15–16 Dec | M4 meeting watcher on page events + M2 unknowns finder |
 | 17 Dec | M5 API contract check |
 | 18 Dec | M6 PM inbox with approve / edit / dismiss writing back to Jira |
-| 19 Dec | M8 evaluation run and tuning; **feature freeze** |
+| 19 Dec | M8 evaluation run and tuning; S4 Workverse on Jira and Confluence (freeze lifted 18 Dec) |
 | 20 Dec | S2 Rovo agent if time; polish inbox wording and states |
 | 21 Dec | Fresh-site install test, record video, write Devpost submission, submit |
 | 22 Dec | Buffer only |

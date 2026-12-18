@@ -6,6 +6,7 @@ import { kvs } from '@forge/kvs';
 import { analyze, pin, indexSite } from './brain/agent.js';
 import { adfText, withSeedTimes } from './jira-text.js';
 import { specCity } from './inbox/city-resolver.js';
+import { defineCompany } from './company/resolver.js';
 
 const CHUNK = 200_000; // KVS values are capped at 240 KiB
 
@@ -96,7 +97,7 @@ const resolver = new Resolver();
 resolver.define('health', async () => ({ ok: true, jsm: true, vision: false }));
 resolver.define('sites', async () => (await kvs.get('sites')) ?? []);
 resolver.define('site', async ({ payload }) => loadSite(payload.id));
-resolver.define('saveSite', async ({ payload: site }) => {
+const saveSite = async ({ payload: site }) => {
   if (site.planImages) {
     for (const [k, url] of Object.entries(site.planImages)) {
       await putBig(`plan:${site.id}:${k}`, url);
@@ -111,13 +112,19 @@ resolver.define('saveSite', async ({ payload: site }) => {
   const s = await settings();
   if (!s.siteId) await kvs.set('settings', { ...s, siteId: site.id });
   return { saved: site.id };
-});
+};
+resolver.define('saveSite', saveSite);
 resolver.define('planImage', async ({ payload }) => getBig(`plan:${payload.site}:${payload.key}`));
 resolver.define('analysis', async ({ payload }) => (await currentAnalysis(payload.id)).analysis);
 resolver.define('apply', async ({ payload }) => linkIncident(payload.incident, payload.techName));
 resolver.define('settings', async () => settings());
 resolver.define('driftCity', async ({ payload }) => specCity(payload));
 resolver.define('saveSettings', async ({ payload }) => { await kvs.set('settings', { ...(await settings()), ...payload }); return settings(); });
+// Plan, People and City: the company read from Jira and Confluence, and the writes behind their buttons
+defineCompany(resolver, {
+  storeBuilding: site => saveSite({ payload: site }),
+  useDesk: async (siteId, projectKey) => kvs.set('settings', { ...(await settings()), siteId, projectKey }),
+});
 export const resolver_ = resolver.getDefinitions();
 export { resolver_ as resolver };
 

@@ -2,7 +2,7 @@
   "name": "workverse-forge",
   "private": true,
   "scripts": {
-    "sync": "rm -rf src/brain && cp -R ../brain src/brain && rm -f src/brain/*.test.js",
+    "sync": "rm -rf src/brain && cp -R ../brain src/brain && rm -f src/brain/*.test.js && cp ../data/sites/dime.json src/brain/dime.json",
     "build:ui": "cd ../web && VITE_TARGET=forge npx vite build --outDir ../forge-app/static/workverse --emptyOutDir",
     "prepare-deploy": "npm run sync && npm run build:ui"
   },

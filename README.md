@@ -27,7 +27,7 @@ Then open:
 - http://localhost:5190/#site/dime: **Site**. Open the Air handler card and click **Preview the Jira changes**.
 - http://localhost:5190/#plan: **Plan**. Click **Load demo company**.
 
-`npm test` runs 140 tests in a few seconds.
+`npm test` runs 158 tests in a few seconds.
 
 ### B. Install Drift on your own Jira and Confluence (about 10 minutes)
 
@@ -47,6 +47,30 @@ forge install              # pick Jira, then run it again and pick Confluence, o
 3. Wait for **Watched pages** to finish, open a finding and click **Review**, then **Update ticket**. Open that ticket to see the change.
 
 The demo project is answered from saved replies, so no AI key is needed. To check your own pages too, add a key: `forge variables set --encrypt GROQ_API_KEY`, then `forge deploy` (details below).
+
+### C. One client, four connected projects, on your Jira and Confluence
+
+The demo is a made-up client, **Harbourline**, with four projects under way at once. Each has its own people, tickets, specs, API file and meeting notes, and they depend on each other: a Mobile ticket is checked against the Payments spec, and a Transactions feature blocks a Payments one. Loading writes all of it into Jira and Confluence once. After that every page reads what is there, so a ticket you edit or a line you change in the meeting notes shows up in Drift and in the 3D views.
+
+1. Create four Jira **software** projects (Scrum, team-managed) and four Confluence spaces with the same keys. A space's key is under "More options" when you create it.
+
+   | Key | Jira project | Confluence space |
+   | --- | --- | --- |
+   | `PAY` | Payments | Harbourline Payments |
+   | `TXN` | Transactions | Harbourline Transactions |
+   | `MOB` | Mobile | Harbourline Mobile |
+   | `PLAT` | Platform | Harbourline Platform |
+
+2. As a Jira admin, open **Apps → Workverse**. It shows which projects and spaces it found. **Load Harbourline** writes about 380 Jira issues, labelled `workverse-demo`, and 48 Confluence pages. It takes a few minutes; if you close the tab, open the page again to carry on.
+3. Drift then checks each project on its own, which takes about 50 AI calls. The Payments release is answered from saved replies; the other three projects need an AI key (below).
+4. Look around:
+   - **City**: all four projects, a district each. Each building opens its epic in Jira and its spec in Confluence, and shows its open Drift gaps.
+   - **Spec City**: one project's release at a time, with a button for each project you can open. **Open in 3D** in a project's Drift inbox goes straight to it.
+   - **Plan**: pick a spec in Confluence that nobody has planned yet, or paste one. **Approve and create** writes the epic and its stories, staffed from that project's own people, and links them to the spec so Drift watches them from the start.
+   - **People**: each project's people and leave are tables on its team page in Confluence, which anyone can edit. Onboarding, leave and offboarding write there and in Jira.
+   - **Site**: create one more Jira project, Harbourline Service Desk with key `DESK` (a service management project is best; any project works), and click **Load the sample building**. It stores the building and writes 72 service tickets. Load it shortly before you show it: the live incidents are timed from that moment.
+
+Everything on Plan, People and City is read and written as the person using the page, so Jira and Confluence apply their own permissions. The people in the demo are not Jira users: tickets carry an `owner-<name>` label, and the team page has a "Jira user" column for a real company.
 
 ## Site: hardware and IT tickets
 
@@ -133,7 +157,7 @@ forge install           # once for Jira, once for Confluence, on the same site
 2. Wait for **Watched pages** to say the check is done, then review a finding.
 3. Edit the meeting notes: under Decisions, add "Customers want CSV export as well as PDF, and any portal user can export, not just admins." Two more tickets are flagged.
 
-**The AI model.** The demo project is answered from saved replies, so it is instant and repeatable. Everything else goes to the provider in Drift's settings (Jira settings → Apps → **Drift settings**), which is swappable:
+**The AI model.** Demo text nobody has edited is answered from saved replies, so it is instant and repeatable; a Jira admin can turn that off in Drift's settings to send every check to the model. Everything else goes to the provider in Drift's settings (Jira settings → Apps → **Drift settings**), which is swappable:
 
 | Provider | Setting | Key | Notes |
 | --- | --- | --- | --- |
@@ -206,6 +230,7 @@ This is one run of one model (Gemini, free tier) on our own made-up project, sco
 - `web/` React + Three.js app: 3D view and "Add a building"
 - `forge-app/` Forge app: Custom UI global page and JSM queue page, new-ticket trigger, Rovo agent with five actions
   - `src/drift/` the Drift checks, `src/inbox/` its screens and agent, `src/demo-data/` its demo project
+  - `src/company/` Workverse on Jira and Confluence: loading the demo client and the sample building, reading them back, and the writes behind Approve and People
 - `eval/` Drift's evaluation and dry run
 - `scripts/` build the Dime site from its plans, seed JSM with tickets, sync rooms and equipment into JSM Assets
 

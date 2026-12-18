@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Shell, Avatar } from './Shell.jsx';
 import { useCompany } from './store.js';
+import { inForge, openLink } from '../api.js';
 import CityScene, { OUTCOME, cityLayout } from './CityScene.jsx';
 import { CITY_STEPS, Guide, GuideButton, useGuide } from './HowToRead.jsx';
 import { pickTheme } from './specThemes.jsx';
@@ -63,8 +64,8 @@ function CityView({ focusId }) {
       {e ? <FeatureCard c={c} e={e} onClose={() => setSel(null)} /> : (
         <aside className="rail left city-intro">
           <p className="eyebrow">Feature history</p>
-          <h2 className="serif">{c.epics.length} features, {c.teams.length} teams, one year</h2>
-          <p className="dim">Each district is a team. Each building is a feature: wider for more stories, taller for more effort. Click one to see who led it, its GitHub release branch and its Confluence spec.</p>
+          <h2 className="serif">{c.epics.length} features, {c.teams.length} {inForge ? 'projects' : 'teams'}, one year</h2>
+          <p className="dim">Each district is {inForge ? `one of ${c.name}'s projects` : 'a team'}. Each building is a feature: wider for more stories, taller for more effort. Click one to see who led it, its GitHub release branch and its Confluence spec.</p>
           <GuideButton onClick={openGuide} />
           <FindFeature c={c} onPick={setSel} />
           <div className="team-keys">{districts.map(d => (
@@ -73,7 +74,7 @@ function CityView({ focusId }) {
               <i style={{ background: d.team.color }} />{d.team.name}<em>{c.epics.filter(x => x.team === d.team.id).length}</em>
             </button>
           ))}</div>
-          <p className="muted small">{onlyTeam ? 'Click the team again to show everyone.' : 'Click a team to light only its district.'}</p>
+          <p className="muted small">{onlyTeam ? `Click the ${inForge ? 'project' : 'team'} again to show everyone.` : `Click a ${inForge ? 'project' : 'team'} to light only its district.`}</p>
           <p className="muted small">When the planner finds a precedent, its building lights up here.</p>
         </aside>
       )}
@@ -135,24 +136,33 @@ function FeatureCard({ c, e, onClose }) {
   const poc = c.people.find(p => p.id === e.poc);
   const members = e.members.map(id => c.people.find(p => p.id === id)).filter(Boolean);
   const deps = (e.dependsOn ?? []).map(id => c.epics.find(x => x.id === id)).filter(Boolean);
+  const gapped = c.open.filter(t => t.epic === e.id && t.gaps);
   return (
     <aside className="rail left feature">
       <div className="f-head">
         <span className="eyebrow" style={{ color: team.color }}>{team.name}</span>
         <button onClick={onClose} aria-label="Close">✕</button>
       </div>
-      <h2><span className="key">{e.key}</span>{e.title}</h2>
+      <h2>{e.url ? <a className="key" href={e.url} onClick={ev => { ev.preventDefault(); openLink(e.url); }} title="Open the epic in Jira">{e.key}</a> : <span className="key">{e.key}</span>}{e.title}</h2>
       <p className="outcome" style={{ '--o': OUTCOME[e.outcome][0] }}><i />{OUTCOME[e.outcome][1]} · {fmt(Date.parse(e.start))} – {e.end ? fmt(Date.parse(e.end)) : 'now'}</p>
       <div className="f-stats"><span><b>{e.done}/{e.stories}</b>stories done</span><span><b>{e.points}</b>points</span><span><b>{e.prs}</b>pull requests</span></div>
-      <div className="f-block"><span className="lbl">Point of contact</span><div className="row"><Avatar name={poc.name} team={team} size={30} /><div><b>{poc.name}</b><div className="muted small">{poc.role}{!poc.active ? ' · has left' : ''}</div></div></div></div>
+      {gapped.length > 0 && (
+        <div className="f-block gaps"><span className="lbl">Drift</span>
+          <b>{gapped.reduce((a, t) => a + t.gaps, 0)} open gaps on {gapped.length} {gapped.length === 1 ? 'ticket' : 'tickets'}</b>
+          <div className="muted small">Tickets that no longer match the spec, the API file or a meeting.</div>
+          <a href={`#spec/${team.key}`}>See them in Spec City →</a>
+        </div>
+      )}
+      {poc && <div className="f-block"><span className="lbl">Point of contact</span><div className="row"><Avatar name={poc.name} team={team} size={30} /><div><b>{poc.name}</b><div className="muted small">{poc.role}{!poc.active ? ' · has left' : ''}</div></div></div></div>}
       <div className="f-block"><span className="lbl">Team on it</span><div className="row wrap">{members.map(m => <span key={m.id} className="person-chip"><Avatar name={m.name} team={team} size={20} />{m.name}</span>)}</div></div>
       <div className="f-block"><span className="lbl">GitHub</span>
-        {e.github.url ? <a className="mono" href={e.github.url} target="_blank" rel="noreferrer">{e.github.repo}#{e.github.issue}</a> : e.github.issue ? <span className="mono" title="Demo company: not a real repository">{e.github.repo}#{e.github.issue}</span> : <span className="muted">Created on approve</span>}
+        {e.github.url ? <a className="mono" href={e.github.url} target="_blank" rel="noreferrer">{e.github.repo}#{e.github.issue}</a> : e.github.issue ? <span className="mono" title="Demo company: not a real repository">{e.github.repo}#{e.github.issue}</span> : <span className="muted">{inForge ? 'No GitHub link yet' : 'Created on approve'}</span>}
         <div className="muted small">{e.github.title}</div>
         <div className="branch mono">{e.branch}</div>
       </div>
-      <div className="f-block"><span className="lbl">Confluence</span><b>{e.confluence.title}</b><div className="muted small">{e.confluence.headings.join(' · ')}</div></div>
-      {deps.length > 0 && <div className="f-block"><span className="lbl">Built on</span>{deps.map(d => <a key={d.id} href={`#city/${d.id}`}>{d.key} {d.title}</a>)}</div>}
+      <div className="f-block"><span className="lbl">Confluence</span>{e.confluence.url ? <a href={e.confluence.url} onClick={ev => { ev.preventDefault(); openLink(e.confluence.url); }}><b>{e.confluence.title}</b></a> : <b>{e.confluence.title}</b>}<div className="muted small">{e.confluence.headings.join(' · ')}</div></div>
+      {deps.length > 0 && <div className="f-block"><span className="lbl">Built on</span>{deps.map(d => <a key={d.id} href={`#city/${d.id}`}>{d.key} {d.title}{d.team !== e.team ? ` (${c.teams.find(t => t.id === d.team)?.name ?? d.team})` : ''}</a>)}</div>}
+      {e.url && <button className="btn ghost" onClick={() => openLink(e.url)}>Open the epic in Jira</button>}
       <a className="btn ghost" href="#plan">Plan something like this</a>
     </aside>
   );

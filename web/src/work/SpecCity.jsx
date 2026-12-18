@@ -14,11 +14,16 @@ const FROM = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket', contrac
 const DOC = { spec: 'spec', meeting: 'meeting', live: 'meeting', contract: 'contract' };
 const money = n => `$${Math.round(n).toLocaleString('en-US')}`;
 
-export default function SpecCityPage({ focus }) {
-  return <Shell active="spec" wide standalone><SpecCity focus={focus} /></Shell>;
+// "#spec/DD" opens project DD; "#spec/DD-12" opens ticket DD-12 in its project
+const TICKET = /^[A-Z][A-Z0-9_]*-\d+$/;
+
+export default function SpecCityPage({ focus: param }) {
+  const ticket = param && TICKET.test(param) ? param : null;
+  const project = ticket ? ticket.slice(0, ticket.lastIndexOf('-')) : param || undefined;
+  return <Shell active="spec" wide standalone><SpecCity focus={ticket} project={project} /></Shell>;
 }
 
-function SpecCity({ focus }) {
+function SpecCity({ focus, project }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [after, setAfter] = useState(false);
@@ -32,7 +37,13 @@ function SpecCity({ focus }) {
   const [only, setOnly] = useState(null);
   const [reading, setReading] = useState(null); // { doc, quote }
   const [guide, openGuide, closeGuide] = useGuide('spec-city');
-  useEffect(() => { api.driftCity().then(setData, e => setError(e.message)); }, []);
+  // the city on screen stays until the next project's is here; a slower answer for an earlier choice is ignored
+  useEffect(() => {
+    let current = true;
+    setError(null); setReading(null); setOnly(null); setSel(focus ?? null);
+    api.driftCity(project).then(d => { if (current) setData(d); }, e => { if (current) setError(e.message); });
+    return () => { current = false; };
+  }, [project]);
   useEffect(() => { if (focus) setSel(focus); }, [focus]);
   useEffect(() => {
     const onKey = ev => { if (ev.key === 'Escape') { if (reading) setReading(null); else setSel(null); } };
@@ -94,7 +105,12 @@ function SpecCity({ focus }) {
 
       {ticket ? <TicketCard t={ticket} onClose={() => setSel(null)} onQuote={open} inJira={inForge} /> : (
         <aside className="rail left city-intro spec-intro">
-          <p className="eyebrow">Spec City · {data.project}</p>
+          <p className="eyebrow">Spec City{data.client && data.projects?.find(x => x.key === data.project)?.client ? ` · ${data.client}` : ''} · {data.projects?.find?.(x => x.key === data.project)?.name ?? data.project}</p>
+          {data.projects?.length > 1 && data.projects[0].key && (
+            <div className="project-tabs" role="group" aria-label="Project">
+              {data.projects.map(x => <a key={x.key} href={`#spec/${x.key}`} className={x.key === data.project ? 'on' : ''} title={`${x.name} (${x.key})`}>{x.name}</a>)}
+            </div>
+          )}
           <ScoreRing score={city.score} />
           <div className="f-stats">
             <span><b>{city.totals.gaps}</b>open gaps</span>
@@ -181,6 +197,7 @@ function TicketCard({ t, onClose, onQuote, inJira }) {
           )}
         </div>
       )}
+      {t.also?.length > 0 && <p className="muted small">Also checked against {t.also.map((a, i) => <span key={a.url + a.title}>{i > 0 && ', '}<a href={a.url} onClick={ev => { ev.preventDefault(); openLink(a.url); }}>{a.title}</a></span>)}, because this work depends on it.</p>}
       {t.gaps.length === 0 ? <p className="dim">No open gaps. This ticket agrees with its spec, the meeting notes and the API file.</p> : (
         <>
           <div className="f-stats"><span><b>{t.gaps.length}</b>open {t.gaps.length === 1 ? 'gap' : 'gaps'}</span><span><b>{t.hours} h</b>rework at stake</span></div>
