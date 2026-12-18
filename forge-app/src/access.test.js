@@ -236,3 +236,16 @@ test('checking a ticket from its panel runs in the background, and shows each pe
   clean(after, await secretsFor(mobile), mobile, 'panel after a check');
   assert.ok((await panel(admin, key, 'panel')).findings.length > after.findings.length, 'an admin sees the gaps on the other project’s API');
 });
+
+test('Spec City says when a project’s first check is still running or has stopped', async () => {
+  const pages = await store.allPages(); // a Platform ticket is checked against the Payments spec too
+  const { checked, ...page } = pages.find(p => p.kind === 'spec' && spaceKey[p.spaceId] === 'PLAT');
+  const city = async () => (await main(admin, 'driftCity', { projectKey: 'PLAT' })).pending;
+  for (const p of pages) await store.savePage({ ...p, state: 'done', checked: true });
+  assert.equal(await city(), false);
+  await store.savePage({ ...page, state: 'checking' });
+  assert.equal(await city(), 'running');
+  assert.equal((await inbox(admin, 'PLAT', 'overview')).pending, true, 'the inbox agrees');
+  await store.savePage({ ...page, state: 'failed', error: 'x' });
+  assert.equal(await city(), 'stopped');
+});

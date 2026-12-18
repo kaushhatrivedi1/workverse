@@ -378,6 +378,7 @@ const HOME = [104, 118, 186, -14, 0, -16];
 function SpecRig({ lots, sel }) {
   const ref = useRef();
   const intro = useRef(true);
+  const tickets = [...lots.keys()].join(); // fresh findings on the same tickets leave the camera where it is
   useLayoutEffect(() => {
     const c = ref.current;
     if (!c) return;
@@ -391,7 +392,7 @@ function SpecRig({ lots, sel }) {
       return;
     }
     c.setLookAt(...to, true);
-  }, [sel, lots]);
+  }, [sel, tickets]);
   useFrame((_, dt) => { if (!sel && ref.current && !ref.current.active) ref.current.azimuthAngle += dt * 0.008; });
   return <CameraControls ref={ref} makeDefault minDistance={36} maxDistance={520} maxPolarAngle={Math.PI * 0.46} dollyToCursor />;
 }

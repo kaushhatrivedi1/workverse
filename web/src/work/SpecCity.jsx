@@ -44,6 +44,20 @@ function SpecCity({ focus, project }) {
     api.driftCity(project).then(d => { if (current) setData(d); }, e => { if (current) setError(e.message); });
     return () => { current = false; };
   }, [project]);
+  // Drift checks in the background, so inside Jira keep reading: often during a project's first check, otherwise now and
+  // then. The city is drawn again only when something changed.
+  useEffect(() => {
+    if (!inForge || !data) return undefined;
+    let current = true, timer;
+    const wait = () => { timer = setTimeout(read, data.pending ? 10_000 : 60_000); };
+    const read = async () => {
+      const d = document.hidden ? null : await api.driftCity(project).catch(() => null);
+      if (!current) return;
+      if (d && JSON.stringify(d) !== JSON.stringify(data)) setData(d); else wait();
+    };
+    wait();
+    return () => { current = false; clearTimeout(timer); };
+  }, [data, project]);
   useEffect(() => { if (focus) setSel(focus); }, [focus]);
   useEffect(() => {
     const onKey = ev => { if (ev.key === 'Escape') { if (reading) setReading(null); else setSel(null); } };
@@ -100,11 +114,11 @@ function SpecCity({ focus, project }) {
       </Canvas>
 
       <div className="city-legend spec-legend">
-        {Object.entries(STATE).map(([k, [col, label]]) => <span key={k}><i style={{ background: col }} />{label}</span>)}
+        {Object.entries(STATE).map(([k, [col]]) => <span key={k}><i style={{ background: col }} />{stateLabel(k, data.pending)}</span>)}
         <span><i className="arc" style={{ background: 'linear-gradient(90deg,#5b9dff,#ffb547,#35d6c6)' }} />Line = which document</span>
       </div>
 
-      {ticket ? <TicketCard t={ticket} onClose={() => setSel(null)} onQuote={open} inJira={inForge} /> : (
+      {ticket ? <TicketCard t={ticket} pending={data.pending} onClose={() => setSel(null)} onQuote={open} inJira={inForge} /> : (
         <aside className="rail left city-intro spec-intro">
           <p className="eyebrow">Spec City{data.client && data.projects?.find(x => x.key === data.project)?.client ? ` · ${data.client}` : ''} · {data.projects?.find?.(x => x.key === data.project)?.name ?? data.project}</p>
           {data.projects?.length > 1 && data.projects[0].key && (
@@ -112,21 +126,21 @@ function SpecCity({ focus, project }) {
               {data.projects.map(x => <a key={x.key} href={`#spec/${x.key}`} className={x.key === data.project ? 'on' : ''} title={`${x.name} (${x.key})`}>{x.name}</a>)}
             </div>
           )}
-          <ScoreRing score={city.score} />
-          {data.pending && <p className="muted small">Not final yet: Drift hasn't finished its first check of this project, so green can also mean "not checked yet".</p>}
+          <ScoreRing score={city.score} pending={data.pending} />
           <div className="f-stats">
-            <span><b>{city.totals.gaps}</b>open gaps</span>
+            <span><b>{city.totals.gaps}</b>open gaps{data.pending ? ' so far' : ''}</span>
             <span><b>{city.savings.hours} h</b>rework at stake</span>
             <span><b>{money(city.savings.dollars)}</b>at {money(city.savings.rate)}/h</span>
           </div>
-          <p className="lead">{city.score.tickets - city.score.aligned} of {city.score.tickets} tickets disagree with the spec, the meeting notes or the API file. Each building is a ticket: click one to see the exact words.</p>
+          {data.pending ? <p className="lead">Drift hasn't finished its first check of this project. So far it found gaps on {city.score.tickets - city.score.aligned} of {city.score.tickets} linked tickets. Green can also mean "not checked yet". {data.pending === 'running' ? 'This page updates by itself.' : "The check stopped: the project's Drift inbox says why, and can start it again."}</p>
+            : <p className="lead">{city.score.tickets - city.score.aligned} of {city.score.tickets} tickets disagree with the spec, the meeting notes or the API file. Each building is a ticket: click one to see the exact words.</p>}
           {data.hidden > 0 && <p className="muted small">{data.hidden} {data.hidden === 1 ? 'ticket is' : 'tickets are'} left out, because you can't open {data.hidden === 1 ? 'its' : 'their'} spec in Confluence.</p>}
           {partly > 0 && <p className="muted small">{partly} {partly === 1 ? 'ticket also answers' : 'tickets also answer'} to pages you can't open. Anything Drift found there isn't shown or counted here.</p>}
           <GuideButton onClick={openGuide} />
           <FixFirst tickets={all} onPick={setSel} />
-          <div className="team-keys">{Object.entries(STATE).map(([k, [col, label]]) => (
+          <div className="team-keys">{Object.entries(STATE).map(([k, [col]]) => (
             <button key={k} className={only === k ? 'on' : only ? 'off' : ''} aria-pressed={only === k} onClick={() => setOnly(x => (x === k ? null : k))}>
-              <i style={{ background: col }} />{label}<em>{counts[k]}</em>
+              <i style={{ background: col }} />{stateLabel(k, data.pending)}<em>{counts[k]}</em>
             </button>
           ))}</div>
           {data.before && data.after && (
@@ -169,9 +183,22 @@ function FixFirst({ tickets, onPick }) {
   );
 }
 
-function ScoreRing({ score }) {
+// before the first check is finished, a ticket without gaps may simply not have been checked
+const stateLabel = (state, pending) => (pending && state === 'aligned' ? 'No gaps so far' : STATE[state][1]);
+
+function ScoreRing({ score, pending }) {
   const r = 34, c = 2 * Math.PI * r, v = score.score ?? 0;
   const col = v >= 80 ? STATE.aligned[0] : v >= 50 ? STATE.question[0] : STATE.contradicts[0];
+  if (pending) {
+    return (
+      <div className="score-ring pending" role="status">
+        <svg viewBox="0 0 84 84" width="84" height="84" aria-hidden="true">
+          <circle cx="42" cy="42" r={r} fill="none" stroke={STATE.question[0]} strokeOpacity="0.7" strokeWidth="8" strokeDasharray={`${c / 24} ${c / 24}`} />
+        </svg>
+        <div><b>Not final yet</b><span>sprint alignment</span><em>{pending === 'running' ? 'First check still running' : 'First check stopped'}</em></div>
+      </div>
+    );
+  }
   return (
     <div className="score-ring">
       <svg viewBox="0 0 84 84" width="84" height="84" aria-hidden="true">
@@ -183,8 +210,8 @@ function ScoreRing({ score }) {
   );
 }
 
-function TicketCard({ t, onClose, onQuote, inJira }) {
-  const [col, label] = STATE[t.state];
+function TicketCard({ t, pending, onClose, onQuote, inJira }) {
+  const [col] = STATE[t.state], label = stateLabel(t.state, pending);
   return (
     <aside className="rail left feature spec-card">
       <div className="f-head">
@@ -203,7 +230,7 @@ function TicketCard({ t, onClose, onQuote, inJira }) {
       )}
       {t.also?.length > 0 && <p className="muted small">Also checked against {t.also.map((a, i) => <span key={a.url + a.title}>{i > 0 && ', '}<a href={a.url} onClick={ev => { ev.preventDefault(); openLink(a.url); }}>{a.title}</a></span>)}, because this work depends on it.</p>}
       {t.partly && <p className="muted small">This ticket also answers to a page you can't open, so there may be gaps that aren't shown here.</p>}
-      {t.gaps.length === 0 ? <p className="dim">{t.partly ? 'No open gaps in the pages you can open.' : 'No open gaps. This ticket agrees with its spec, the meeting notes and the API file.'}</p> : (
+      {t.gaps.length === 0 ? <p className="dim">{pending ? "No gaps so far. Drift hasn't finished checking this project." : t.partly ? 'No open gaps in the pages you can open.' : 'No open gaps. This ticket agrees with its spec, the meeting notes and the API file.'}</p> : (
         <>
           <div className="f-stats"><span><b>{t.gaps.length}</b>open {t.gaps.length === 1 ? 'gap' : 'gaps'}</span><span><b>{t.hours} h</b>rework at stake</span></div>
           {t.gaps.map(g => (

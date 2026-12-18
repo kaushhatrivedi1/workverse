@@ -532,6 +532,10 @@ code, kbd { font-family: var(--mono); font-size: 12px; background: rgba(143, 211
 .score-ring { display: flex; align-items: center; gap: 14px; }
 .score-ring div { display: flex; flex-direction: column; }
 .score-ring b { font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; }
+@keyframes ring-wait { to { transform: rotate(360deg); } }
+.score-ring.pending b { font-size: 24px; }
+.score-ring.pending svg { animation: ring-wait 14s linear infinite; flex: none; }
+@media (prefers-reduced-motion: reduce) { .score-ring.pending svg { animation: none; } }
 .score-ring span { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; margin-top: 2px; }
 .score-ring em { font-style: normal; color: var(--dim); font-size: 13px; margin-top: 6px; }
 .spec-intro .replay { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--edge); border-radius: 12px; background: rgba(255, 181, 71, 0.04); }

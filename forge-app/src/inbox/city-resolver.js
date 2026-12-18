@@ -54,7 +54,9 @@ export async function specCity({ projectKey } = {}) {
     const shownIds = new Set(shown.map(f => f.id));
     const partly = new Set([...mine.filter(l => !canOpen(l.pageId)), ...findings.filter(f => f.status === 'open' && !shownIds.has(f.id))].map(x => x.issueKey));
     for (const s of after.sections) for (const t of s.tickets) t.partly = partly.has(t.key);
-    const pending = firstCheckPending(await watchedPages(store, project));
+    // 'running' or 'stopped' until the project's first check is finished, when its numbers start to mean something
+    const watched = await watchedPages(store, project);
+    const pending = firstCheckPending(watched) && (watched.some(p => p.state === 'checking') ? 'running' : 'stopped');
     return { project, client, projects, after, hidden, pending, links: pages, look: cfg.city };
   } catch (e) {
     if (needsAccess(e)) throw e;
