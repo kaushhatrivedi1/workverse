@@ -72,7 +72,7 @@ function Roster() {
                   <div className="skills">
                     {Object.entries(p.skills).sort((a, b) => b[1] - a[1]).map(([s, v]) => <span key={s} className="skill">{s}<i>{'●'.repeat(v)}<em>{'●'.repeat(5 - v)}</em></i></span>)}
                   </div>
-                  <div className="load" title={`${l} of ${p.capacity} points this sprint`}>
+                  <div className="load" title={`${l} points of open work in Jira. Capacity: ${p.capacity} points a sprint`}>
                     <span className="lbl">Load</span><div className="bar"><i style={{ width: `${pct}%`, background: pct > 85 ? 'var(--fault)' : pct > 60 ? 'var(--ticket)' : 'var(--tech)' }} /></div><span className="mono">{l}/{p.capacity}</span>
                   </div>
                   {drifted.length > 0 && <a className="drifted small" href={`#spec/${t.key}`} title={drifted.map(x => `${x.id} ${x.title}`).join('\n')}>{drifted.length} of their tickets {drifted.length === 1 ? 'has' : 'have'} drifted from the spec</a>}
