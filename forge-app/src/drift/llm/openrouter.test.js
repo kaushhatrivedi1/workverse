@@ -38,7 +38,7 @@ test('a busy model is tried once more; a used-up free day, a bad key or no credi
 
   n = 0;
   const day = openrouterModel({ apiKey: 'k', model: 'm', retryMs: 0, fetch: async () => { n++; return reply(429, { error: { code: 429, message: 'Rate limit exceeded: free-models-per-day' } }); } });
-  await assert.rejects(day(ask), /used up/);
+  await assert.rejects(day(ask), e => e.dayUsedUp && /used up/.test(e.message));
   assert.equal(n, 1);
 
   const bad = openrouterModel({ apiKey: 'k', model: 'm', fetch: async () => reply(401, { error: { code: 401, message: 'No auth credentials found' } }) });

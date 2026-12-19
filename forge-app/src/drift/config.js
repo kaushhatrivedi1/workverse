@@ -14,9 +14,15 @@ export const PROVIDERS = {
   gemini: { label: 'Google Gemini', model: 'gemini-4-hydrogen', keyVar: 'GEMINI_API_KEY' },
   // one key for models from many companies, some free; free models can keep prompts, so use them on test data only
   openrouter: { label: 'OpenRouter (many models, some free)', model: 'nvidia/nemotron-3.5-super-vl:free', keyVar: 'OPENROUTER_API_KEY' },
+  // each linked provider in turn: when one's calls for the day run out, or it is busy or down, the next one answers
+  // (Gemini's quick model: the default one is often too busy on the free tier to take over in time)
+  rolling: { label: 'Rolling (OpenRouter, then Gemini, then Groq)', model: '', keyVar: null, order: ['openrouter', 'gemini', 'groq'], models: { gemini: 'gemini-3.5-flash-lite' } },
   forge: { label: 'Atlassian (Forge LLM)', model: 'claude-haiku-5-5', keyVar: null },
   none: { label: 'No live model (demo answers only)', model: '', keyVar: null },
 };
+
+/** The model a provider uses when it is its turn in the rolling choice. */
+export const rollingModel = id => PROVIDERS.rolling.models[id] ?? PROVIDERS[id].model;
 
 export const CONFIDENCE = ['low', 'medium', 'high'];
 // how the Spec City looks: a place and a way of building it. Anyone can change it for themselves on the page.

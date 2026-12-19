@@ -26,8 +26,15 @@ test('busy is tried once more, then reported with its status so the queue retrie
   assert.equal(n, 2);
   n = 0;
   const daily = geminiModel({ apiKey: 'k', retryMs: 0, fetch: async () => { n++; return reply(429, { error: { message: 'Quota exceeded per day' } }); } });
-  await assert.rejects(daily(ask), /used up/);
+  await assert.rejects(daily(ask), e => e.dayUsedUp && /used up/.test(e.message));
   assert.equal(n, 1);
+  const inDetails = geminiModel({ apiKey: 'k', retryMs: 0, fetch: async () => { n++; return reply(429, { error: { message: 'You exceeded your current quota', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } }); } });
+  await assert.rejects(inDetails(ask), e => e.dayUsedUp);
+  assert.equal(n, 2);
+  const { groqModel } = await import('./groq.js');
+  const groq = groqModel({ apiKey: 'k', model: 'm', retryMs: 0, fetch: async () => { n++; return reply(429, { error: { message: 'Rate limit reached on tokens per day (TPD)' } }); } });
+  await assert.rejects(groq(ask), e => e.dayUsedUp);
+  assert.equal(n, 3);
 });
 
 test('saved answers win; the live model gets only what was never saved', async () => {

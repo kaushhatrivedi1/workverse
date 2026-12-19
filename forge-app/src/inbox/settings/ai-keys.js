@@ -1,7 +1,8 @@
 // The AI key part of the Drift settings page: link a key (pasted, or by signing in with OpenRouter), remove it,
 // and try the chosen model on one made-up question. Keys go in, never come back out: the page sees only how and when
 // a key was linked and its last four characters. resolver.js checks that the caller is a Jira admin first.
-import { PROVIDERS, validate } from '../../drift/config.js';
+import { PROVIDERS, rollingModel, validate } from '../../drift/config.js';
+import { within } from '../../drift/llm/chain.js';
 import { askForJson } from '../../drift/llm/json.js';
 import { checkKey, cleanKey } from '../../drift/llm/keys.js';
 import { exchangeCode, freeModels, pkcePair, signInLink } from '../../drift/llm/openrouter.js';
@@ -13,6 +14,8 @@ export const TRY_QUESTION = {
   user: 'Requirement: invoices can be exported as CSV.\nTicket: Add a "Download CSV" button to the invoices page.',
   schema: { type: 'object', required: ['covered', 'reason'], properties: { covered: { type: 'string', enum: ['yes', 'partly', 'no'] }, reason: { type: 'string' } } },
 };
+
+const TRY_MS = 18_000; // the page itself is cut off after 25 seconds; checks wait much longer
 
 const signInKey = accountId => `drift:signin:openrouter:${accountId}`;
 const needsKey = provider => {
@@ -26,6 +29,26 @@ const needsKey = provider => {
 export function aiKeyActions({ keys, secrets, env, fetch = globalThis.fetch, chat }) {
   const keyFor = async provider => (await keys.get(provider)) || env[PROVIDERS[provider].keyVar] || null;
 
+  async function tryOne(provider, model) {
+    const p = PROVIDERS[provider];
+    const name = validate({ ai: { model } }).ai.model || p.model;
+    const key = p.keyVar ? await keyFor(provider) : null;
+    if (p.keyVar && key) {
+      const check = await checkKey({ provider, apiKey: key, fetch }).catch(e => ({ ok: false, detail: e.message }));
+      if (!check.ok) return { ok: false, text: `${p.label}: ${check.detail}` };
+    }
+    const ask = liveModel({ provider, model: name, key, fetch, chat });
+    if (!ask) return { ok: false, text: p.keyVar ? `${p.label} has no key yet. Link one first.` : `${p.label} isn't enabled in this build.` };
+    const started = Date.now();
+    try {
+      const answer = await within(TRY_MS, askForJson(ask, TRY_QUESTION), 'The model');
+      const secs = ((Date.now() - started) / 1000).toFixed(1);
+      return { ok: true, text: `${p.label} (${name}) answered in ${secs} s. Does the ticket cover the requirement? "${answer.covered}": ${answer.reason}` };
+    } catch (e) {
+      return { ok: false, text: `${p.label} (${name}) didn't answer: ${e.message}${e.status === 504 ? ' Checks wait longer than this page can.' : ''}` };
+    }
+  }
+
   return {
     /** Where each provider's key comes from, without the key. */
     async keyStatus() {
@@ -33,7 +56,7 @@ export function aiKeyActions({ keys, secrets, env, fetch = globalThis.fetch, cha
       for (const [id, p] of Object.entries(PROVIDERS)) {
         if (!p.keyVar) continue;
         const info = await keys.info(id);
-        out[id] = info ? { source: 'linked', ...info } : env[p.keyVar] ? { source: 'variable' } : { source: null };
+        out[id] = { source: info ? 'linked' : env[p.keyVar] ? 'variable' : null, resting: await keys.isResting(id), ...info };
       }
       return out;
     },
@@ -58,22 +81,11 @@ export function aiKeyActions({ keys, secrets, env, fetch = globalThis.fetch, cha
     async tryModel({ provider, model }) {
       const p = PROVIDERS[provider];
       if (!p || provider === 'none') return { ok: false, text: 'No live model is chosen, so only the demo answers are used.' };
-      const name = validate({ ai: { model } }).ai.model || p.model;
-      const key = p.keyVar ? await keyFor(provider) : null;
-      if (p.keyVar && key) {
-        const check = await checkKey({ provider, apiKey: key, fetch }).catch(e => ({ ok: false, detail: e.message }));
-        if (!check.ok) return { ok: false, text: check.detail };
-      }
-      const ask = liveModel({ provider, model: name, key, fetch, chat });
-      if (!ask) return { ok: false, text: p.keyVar ? `${p.label} has no key yet. Link one first.` : `${p.label} isn't enabled in this build.` };
-      const started = Date.now();
-      try {
-        const answer = await askForJson(ask, TRY_QUESTION);
-        const secs = ((Date.now() - started) / 1000).toFixed(1);
-        return { ok: true, text: `${p.label} (${name}) answered in ${secs} s. Does the ticket cover the requirement? "${answer.covered}": ${answer.reason}` };
-      } catch (e) {
-        return { ok: false, text: `${p.label} (${name}) didn't answer: ${e.message}` };
-      }
+      if (!p.order) return tryOne(provider, model);
+      const linked = (await Promise.all(p.order.map(async id => ((await keyFor(id)) ? id : null)))).filter(Boolean);
+      if (!linked.length) return { ok: false, text: 'None of these has a key yet. Link at least one first.' };
+      const each = await Promise.all(linked.map(id => tryOne(id, rollingModel(id))));
+      return { ok: each.every(r => r.ok), text: each.map(r => r.text).join(' '), lines: each.map(r => r.text) };
     },
 
     freeModels: () => freeModels({ fetch }),

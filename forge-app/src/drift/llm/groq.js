@@ -26,6 +26,10 @@ export function groqModel({ apiKey, model, fetch = globalThis.fetch, retryMs = 3
       const body = await res.json().catch(() => null);
       const message = body?.error?.message ?? 'no details';
       if (res.status === 400 && schemas && /json_schema|response_format/i.test(message)) { schemas = false; continue; }
+      if (res.status === 429 && /per day/i.test(message)) throw Object.assign(failure("Today's Groq calls are used up. Press Check now tomorrow, or use a paid key.", 429), { dayUsedUp: true });
+      // the free plan allows few tokens a minute, and Groq says how many seconds to wait for more
+      const seconds = Number(res.headers?.get('retry-after')) || 0;
+      if (res.status === 429 && seconds && seconds <= 60 && attempt < 4) { await wait(seconds * 1000); continue; }
       if ((res.status === 429 || res.status === 503) && attempt < 2) { await wait(retryMs); continue; }
       if (res.status === 401 || res.status === 403) throw failure(`Groq refused the key (${res.status}). Check the GROQ_API_KEY variable.`, res.status);
       if (res.status === 429) throw failure('Groq is rate limiting this app. The check will be tried again.', 429);

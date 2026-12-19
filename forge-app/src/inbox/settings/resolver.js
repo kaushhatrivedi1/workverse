@@ -3,7 +3,7 @@
 // caller is a Jira admin, because a resolver shouldn't rely on the page being hidden from everyone else.
 import api, { fetch } from '@forge/api';
 import Resolver from '@forge/resolver';
-import { DEFAULTS, PROVIDERS, validate } from '../../drift/config.js';
+import { DEFAULTS, PROVIDERS, rollingModel, validate } from '../../drift/config.js';
 import { companyJira } from '../../company/atlassian.js';
 import { secretBackend } from '../../drift/secret-backend.js';
 import { config, forgeChat, keys, modelStatus, saveConfig, store } from '../shared.js';
@@ -16,9 +16,9 @@ const view = async () => {
   return {
     config: current, defaults: DEFAULTS,
     providers: Object.entries(PROVIDERS).map(([id, p]) => ({
-      id, label: p.label, model: p.model, keyVar: p.keyVar,
+      id, label: p.label, model: p.model, keyVar: p.keyVar, order: p.order?.map(turn => ({ id: turn, model: rollingModel(turn) })) ?? null,
       keySet: p.keyVar ? Boolean(keyStatus[id]?.source) : null,
-      key: p.keyVar ? keyStatus[id] : null, // { source: 'linked' | 'variable' | null, last4?, via?, savedAt? }
+      key: p.keyVar ? keyStatus[id] : null, // { source: 'linked' | 'variable' | null, resting, last4?, via?, savedAt? }
     })),
     live: status.live, problem: status.problem ?? null,
   };
@@ -33,9 +33,11 @@ const withView = action => adminOnly(async request => ({ message: await action(r
 
 // Linking a key is choosing that provider: one that is linked but not in use looks exactly like one that doesn't work.
 // The other saved settings stay as they are.
-const use = async (provider, model) => {
+// In the rolling choice, a key joins the others instead.
+const use = async ({ provider, model, rolling }) => {
   const saved = (await store.getConfig()) ?? {};
-  await saveConfig(validate({ ...saved, ai: { provider, model: model ?? '' } })); // no model: the provider's default
+  await saveConfig(validate({ ...saved, ai: rolling ? { provider: 'rolling', model: '' } : { provider, model: model ?? '' } })); // no model: the provider's default
+  if (rolling) return 'Drift rolls through every provider that has a key.';
   return `Drift now uses ${PROVIDERS[provider].label.split(' (')[0]}.`;
 };
 
@@ -48,11 +50,11 @@ resolver.define('saveSettings', adminOnly(async ({ payload }) => {
 }));
 resolver.define('resetSettings', adminOnly(async () => { await saveConfig({}); return view(); }));
 
-resolver.define('saveKey', withView(async ({ payload }) => `${await ai().saveKey(payload)} ${await use(payload.provider, payload.model)}`));
+resolver.define('saveKey', withView(async ({ payload }) => `${await ai().saveKey(payload)} ${await use(payload)}`));
 resolver.define('removeKey', withView(({ payload }) => ai().removeKey(payload)));
 resolver.define('tryModel', adminOnly(({ payload }) => ai().tryModel(payload)));
 resolver.define('freeModels', adminOnly(() => ai().freeModels()));
 resolver.define('startOpenRouterSignIn', adminOnly(({ context }) => ai().startSignIn({ accountId: context.accountId })));
-resolver.define('finishOpenRouterSignIn', withView(async ({ payload, context }) => `${await ai().finishSignIn({ accountId: context.accountId, code: payload.code })} ${await use('openrouter', payload.model)}`));
+resolver.define('finishOpenRouterSignIn', withView(async ({ payload, context }) => `${await ai().finishSignIn({ accountId: context.accountId, code: payload.code })} ${await use({ ...payload, provider: 'openrouter' })}`));
 
 export const settingsResolver = resolver.getDefinitions();

@@ -10,14 +10,61 @@ const STYLES = [{ label: 'Realistic', value: 'real' }, { label: 'Blocks', value:
 const SAVED = [{ label: 'Reuse its saved answers (instant, works without a key)', value: true }, { label: 'Ask the AI model every time', value: false }];
 const LEVELS = [{ label: 'Low and above (show everything)', value: 'low' }, { label: 'Medium and above', value: 'medium' }, { label: 'High only (fewest false alarms)', value: 'high' }];
 
+const shortName = p => p.label.split(' (')[0];
+
+// One provider's key: what is linked, and a place to paste another. `rolling` adds it to the rolling choice.
+function KeyBox({ provider, model, rolling = false, busy, setBusy, setNote, load }) {
+  const [keyInput, setKeyInput] = useState('');
+  const [signIn, setSignIn] = useState(null); // { url } while waiting for the code OpenRouter shows
+  const [code, setCode] = useState('');
+  const short = shortName(provider);
+  const key = provider.key;
+  const mine = name => busy === `${name} ${provider.id}`;
+  // key changes come back with the fresh page and a line saying what happened
+  const keyAction = async (name, payload, after = () => {}) => {
+    setBusy(`${name} ${provider.id}`); setNote(null);
+    try { const d = await invoke(name, { ...payload, provider: provider.id, model, rolling }); load(d); after(); setNote({ appearance: 'success', text: d.message }); } catch (e) { setNote({ appearance: 'error', text: e.message }); }
+    setBusy(null);
+  };
+  const startSignIn = async () => {
+    setBusy(`signIn ${provider.id}`); setNote(null);
+    try { setSignIn(await invoke('startOpenRouterSignIn')); setCode(''); } catch (e) { setNote({ appearance: 'error', text: e.message }); }
+    setBusy(null);
+  };
+  return (
+    <Stack space="space.100">
+      <Text>{key.source === 'linked'
+        ? `Using your ${short} key ending in ${key.last4}, ${key.via === 'pasted' ? 'pasted' : 'linked by signing in'} on ${new Date(key.savedAt).toLocaleDateString()}.`
+        : key.source === 'variable'
+          ? `Using the ${provider.keyVar} variable set by whoever deployed Drift. Link your own key to use your own account.`
+          : `No ${short} key yet.`}</Text>
+      {key.source === 'linked' && <Inline><Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => keyAction('removeKey')}>Remove key</Button></Inline>}
+      <Label labelFor={`key-${provider.id}`}>{key.source === 'linked' ? 'Replace it with another key' : `Paste your ${short} API key`}</Label>
+      <Textfield id={`key-${provider.id}`} type="password" value={keyInput} onChange={e => setKeyInput(e.target.value)} />
+      <Inline space="space.100">
+        <LoadingButton isLoading={mine('saveKey')} isDisabled={Boolean(busy) || !keyInput.trim()} onClick={() => keyAction('saveKey', { key: keyInput }, () => setKeyInput(''))}>Save key</LoadingButton>
+        {provider.id === 'openrouter' && !signIn && <LoadingButton isLoading={mine('signIn')} isDisabled={Boolean(busy)} onClick={startSignIn}>Sign in with OpenRouter instead</LoadingButton>}
+      </Inline>
+      {provider.id === 'openrouter' && signIn && (
+        <Stack space="space.100">
+          <Text>1. <Link href={signIn.url} openNewTab>Open OpenRouter</Link>, sign in, and create the key for Drift. You can give it a spending limit there.</Text>
+          <Text>2. OpenRouter then shows a code. Paste it here within 10 minutes.</Text>
+          <Textfield id="code" value={code} onChange={e => setCode(e.target.value)} />
+          <ButtonGroup>
+            <LoadingButton appearance="primary" isLoading={mine('finishOpenRouterSignIn')} isDisabled={Boolean(busy) || !code.trim()} onClick={() => keyAction('finishOpenRouterSignIn', { code }, () => setSignIn(null))}>Link account</LoadingButton>
+            <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => setSignIn(null)}>Cancel</Button>
+          </ButtonGroup>
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
 function App() {
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState(null);
-  const [keyInput, setKeyInput] = useState('');
-  const [signIn, setSignIn] = useState(null); // { url } while waiting for the code OpenRouter shows
-  const [code, setCode] = useState('');
   const [free, setFree] = useState(null); // OpenRouter's free models, loaded when OpenRouter is picked
   const [tried, setTried] = useState(null);
   const load = d => { setData(d); setDraft({ provider: d.config.ai.provider, model: d.config.ai.model, savedAnswers: d.config.demo.savedAnswers, minConfidence: d.config.findings.minConfidence, countFrom: d.config.score.countFrom, theme: d.config.city.theme, style: d.config.city.style, hourlyRate: String(d.config.cost.hourlyRate), lateFactor: String(d.config.cost.lateFactor) }); };
@@ -39,24 +86,12 @@ function App() {
     cost: { hourlyRate: Number(draft.hourlyRate), lateFactor: Number(draft.lateFactor) },
   });
   const opt = list => list.map(p => ({ label: p.label, value: p.id }));
-  // key changes come back with the fresh page and a line saying what happened
-  const keyAction = async (name, payload, after = () => {}) => {
-    setBusy(name); setNote(null);
-    try { const d = await invoke(name, payload); load(d); after(); setNote({ appearance: 'success', text: d.message }); } catch (e) { setNote({ appearance: 'error', text: e.message }); }
-    setBusy(null);
-  };
-  const startSignIn = async () => {
-    setBusy('signIn'); setNote(null);
-    try { setSignIn(await invoke('startOpenRouterSignIn')); setCode(''); } catch (e) { setNote({ appearance: 'error', text: e.message }); }
-    setBusy(null);
-  };
+  const keyProps = { busy, setBusy, setNote, load };
   const tryIt = async () => {
     setBusy('tryModel'); setTried(null);
     try { setTried(await invoke('tryModel', { provider: draft.provider, model: draft.model.trim() })); } catch (e) { setTried({ ok: false, text: e.message }); }
     setBusy(null);
   };
-  const short = provider.label.split(' (')[0];
-  const key = provider.key;
   const freeOptions = (free ?? []).map(m => ({ label: `${m.name}${m.schemas ? '' : ' (JSON mode only)'}`, value: m.id }));
 
   return (
@@ -78,35 +113,27 @@ function App() {
           <Select inputId="saved" options={SAVED} value={SAVED.find(o => o.value === draft.savedAnswers)} onChange={o => set('savedAnswers', o.value)} />
           {data.problem && <SectionMessage appearance="warning"><Text>{data.problem}</Text></SectionMessage>}
           <Label labelFor="provider">Provider</Label>
-          <Select inputId="provider" options={opt(data.providers)} value={opt(data.providers).find(o => o.value === draft.provider)} onChange={o => { set('provider', o.value); set('model', data.providers.find(p => p.id === o.value).model); setTried(null); setSignIn(null); }} />
-          {provider.keyVar && (
-            <Stack space="space.100">
-              <Text>{key.source === 'linked'
-                ? `Using your ${short} key ending in ${key.last4}, ${key.via === 'pasted' ? 'pasted' : 'linked by signing in'} on ${new Date(key.savedAt).toLocaleDateString()}.`
-                : key.source === 'variable'
-                  ? `Using the ${provider.keyVar} variable set by whoever deployed Drift. Link your own key to use your own account.`
-                  : `No ${short} key yet.`}</Text>
-              {key.source === 'linked' && <Inline><Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => keyAction('removeKey', { provider: provider.id })}>Remove key</Button></Inline>}
-              <Label labelFor="key">{key.source === 'linked' ? 'Replace it with another key' : `Paste a ${short} API key`}</Label>
-              <Textfield id="key" type="password" value={keyInput} onChange={e => setKeyInput(e.target.value)} />
-              <Inline space="space.100">
-                <LoadingButton isLoading={busy === 'saveKey'} isDisabled={Boolean(busy) || !keyInput.trim()} onClick={() => keyAction('saveKey', { provider: provider.id, model: draft.model.trim(), key: keyInput }, () => setKeyInput(''))}>Save key</LoadingButton>
-                {provider.id === 'openrouter' && !signIn && <LoadingButton isLoading={busy === 'signIn'} isDisabled={Boolean(busy)} onClick={startSignIn}>Sign in with OpenRouter instead</LoadingButton>}
-              </Inline>
-              {provider.id === 'openrouter' && signIn && (
-                <Stack space="space.100">
-                  <Text>1. <Link href={signIn.url} openNewTab>Open OpenRouter</Link>, sign in, and create the key for Drift. You can give it a spending limit there.</Text>
-                  <Text>2. OpenRouter then shows a code. Paste it here within 10 minutes.</Text>
-                  <Textfield id="code" value={code} onChange={e => setCode(e.target.value)} />
-                  <ButtonGroup>
-                    <LoadingButton appearance="primary" isLoading={busy === 'finishOpenRouterSignIn'} isDisabled={Boolean(busy) || !code.trim()} onClick={() => keyAction('finishOpenRouterSignIn', { code, model: draft.model.trim() }, () => setSignIn(null))}>Link account</LoadingButton>
-                    <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => setSignIn(null)}>Cancel</Button>
-                  </ButtonGroup>
-                </Stack>
-              )}
-              <Text>Keys are kept in this site's encrypted Drift storage and are never shown again.</Text>
+          <Select inputId="provider" options={opt(data.providers)} value={opt(data.providers).find(o => o.value === draft.provider)} onChange={o => { set('provider', o.value); set('model', data.providers.find(p => p.id === o.value).model); setTried(null); }} />
+          {provider.keyVar && <KeyBox key={provider.id} {...keyProps} provider={provider} model={draft.model.trim()} />}
+          {provider.order && (
+            <Stack space="space.300">
+              <Text>Link a key for each one you want. Drift asks the first in the list. When its calls for the day run out, or it is busy or doesn't answer, the next one takes over.</Text>
+              {provider.order.map(({ id, model }, i) => {
+                const p = data.providers.find(x => x.id === id);
+                return (
+                  <Stack key={id} space="space.100">
+                    <Inline space="space.100" alignBlock="center">
+                      <Heading size="small">{`${i + 1}. ${shortName(p)}`}</Heading>
+                      <Lozenge appearance={!p.keySet ? 'default' : p.key.resting ? 'moved' : 'success'}>{!p.keySet ? 'No key, skipped' : p.key.resting ? "Today's calls used up" : 'Linked'}</Lozenge>
+                    </Inline>
+                    <Text>{`Model: ${model}`}</Text>
+                    <KeyBox {...keyProps} provider={p} rolling />
+                  </Stack>
+                );
+              })}
             </Stack>
           )}
+          {(provider.keyVar || provider.order) && <Text>Keys are kept in this site's encrypted Drift storage and are never shown again.</Text>}
           {draft.provider === 'forge' && <Text>Atlassian's own models: no key and nothing leaves Atlassian, billed per use. The app needs the llm module in its manifest (see README).</Text>}
           {draft.provider === 'openrouter' && freeOptions.length > 0 && (
             <>
@@ -116,13 +143,13 @@ function App() {
           )}
           {draft.provider !== 'none' && (
             <>
-              <Label labelFor="model">Model</Label>
-              <Textfield id="model" value={draft.model} onChange={e => set('model', e.target.value)} />
-              <Inline><LoadingButton isLoading={busy === 'tryModel'} isDisabled={Boolean(busy)} onClick={tryIt}>Try it on a made-up ticket</LoadingButton></Inline>
-              {tried && <SectionMessage appearance={tried.ok ? 'success' : 'warning'}><Text>{tried.text}</Text></SectionMessage>}
+              {!provider.order && <Label labelFor="model">Model</Label>}
+              {!provider.order && <Textfield id="model" value={draft.model} onChange={e => set('model', e.target.value)} />}
+              <Inline><LoadingButton isLoading={busy === 'tryModel'} isDisabled={Boolean(busy)} onClick={tryIt}>{provider.order ? 'Try each one on a made-up ticket' : 'Try it on a made-up ticket'}</LoadingButton></Inline>
+              {tried && <SectionMessage appearance={tried.ok ? 'success' : 'warning'}>{(tried.lines ?? [tried.text]).map(t => <Text key={t}>{t}</Text>)}</SectionMessage>}
             </>
           )}
-          <Text>Drift sends ticket text and short quotes from linked pages to the provider chosen here. Free OpenRouter models may keep what they are sent and train on it, so use them on test data only. With Atlassian's own models, nothing leaves Atlassian.</Text>
+          <Text>Drift sends ticket text and short quotes from linked pages to the provider chosen here. Free OpenRouter models and Gemini's free tier may keep what they are sent and train on it, so use them on test data only. With Atlassian's own models, nothing leaves Atlassian.</Text>
         </Stack>
       </Box>
 

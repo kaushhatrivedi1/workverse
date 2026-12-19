@@ -10,6 +10,7 @@ const APP_HEADERS = { 'X-OpenRouter-Title': 'Drift for Jira' }; // how the app i
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const failure = (message, status) => Object.assign(new Error(message), { status });
+const usedUp = message => Object.assign(failure(message, 429), { dayUsedUp: true });
 const isFreeDay = message => /free-models-per-day|per.day/i.test(message);
 
 /** @param {{ apiKey: string, model: string, fetch?: Function, retryMs?: number }} options */
@@ -42,7 +43,7 @@ export function openrouterModel({ apiKey, model, fetch = globalThis.fetch, retry
       if (status === 402) throw failure("The OpenRouter account behind this key is out of credits. Add credits, or choose a free model (its name ends in :free).", 402);
       if (status === 404 && /data policy|privacy|training/i.test(message)) throw failure(`OpenRouter's privacy settings for this key don't allow ${model}. Choose another model, or change the settings at openrouter.ai/settings/privacy.`, 404);
       if (status === 404) throw failure(`OpenRouter has no working ${model} right now (free models come and go). Choose another model on the Drift settings page.`, 404);
-      if (status === 429 && isFreeDay(message)) throw failure("Today's free OpenRouter calls are used up (50 a day, or 1,000 once the account has bought $10 of credits). Press Check now after midnight UTC, or choose a paid model.", 429);
+      if (status === 429 && isFreeDay(message)) throw usedUp("Today's free OpenRouter calls are used up (50 a day, or 1,000 once the account has bought $10 of credits). Press Check now after midnight UTC, or choose a paid model.");
       if (status === 429) throw failure('OpenRouter is rate limiting this key. The check will be tried again.', 429);
       if (status >= 400) throw failure(`OpenRouter answered ${status}: ${message}`, status);
       const text = body?.choices?.[0]?.message?.content;

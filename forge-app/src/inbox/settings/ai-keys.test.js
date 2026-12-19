@@ -102,3 +102,16 @@ test('sign in with OpenRouter: the verifier waits as a short-lived secret per pe
   assert.equal(kv.secret.get('drift:signin:openrouter:admin-1'), undefined, 'the verifier is used once');
   assert.equal((await actions.keyStatus()).openrouter.via, 'OpenRouter sign-in');
 });
+
+test('the rolling choice tries every linked provider and gives each its own line', async () => {
+  const kv = fakeKvs(), or = fakeOpenRouter();
+  const actions = aiKeyActions({ keys: createKeyStore(kv), secrets: kv, env: {}, fetch: or.fetch });
+  assert.match((await actions.tryModel({ provider: 'rolling' })).text, /None of these has a key/);
+  await actions.saveKey({ provider: 'openrouter', key: KEY });
+  await createKeyStore(kv).save('groq', 'gsk-0123456789abcdef');
+  const tried = await actions.tryModel({ provider: 'rolling' });
+  assert.equal(tried.lines.length, 2);
+  assert.match(tried.lines[0], /^OpenRouter.*answered in/);
+  assert.match(tried.lines[1], /^Groq/);
+  assert.equal(tried.ok, false, 'the fake Groq refuses its key');
+});

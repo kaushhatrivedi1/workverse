@@ -306,6 +306,9 @@ test('saving an AI key switches Drift to that provider, and leaves the other set
   const refused = await settings('saveKey', { provider: 'gemini', key: 'no' });
   assert.ok(refused.error, 'a key that is not saved changes nothing');
   assert.equal((await settings('settings')).config.ai.provider, 'openrouter');
-  await settings('removeKey', { provider: 'openrouter' });
+  const rolling = await settings('saveKey', { provider: 'groq', key: 'gsk-thisisnotarealkey0000', rolling: true });
+  assert.deepEqual([rolling.config.ai.provider, rolling.config.cost.hourlyRate, rolling.live], ['rolling', 150, true]);
+  assert.deepEqual(rolling.providers.filter(p => p.keySet).map(p => p.id).sort(), ['groq', 'openrouter']);
+  for (const provider of ['openrouter', 'groq']) await settings('removeKey', { provider });
   await settings('resetSettings');
 });

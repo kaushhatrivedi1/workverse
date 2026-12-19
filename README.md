@@ -27,7 +27,7 @@ Then open:
 - http://localhost:5190/#site/dime: **Site**. Open the Air handler card and click **Preview the Jira changes**.
 - http://localhost:5190/#plan: **Plan**. Click **Load demo company**.
 
-`npm test` runs 203 tests in a few seconds.
+`npm test` runs 211 tests in a few seconds.
 
 ### B. Install Drift on your own Jira and Confluence (about 10 minutes)
 
@@ -62,7 +62,7 @@ The demo is a made-up client, **Harbourline**, with four projects under way at o
    | `PLAT` | Platform | Harbourline Platform |
 
 2. As a Jira admin, open **Apps → Workverse**. It shows which projects and spaces it found. **Load Harbourline** writes about 380 Jira issues, labelled `workverse-demo`, and 48 Confluence pages. It takes a few minutes; if you close the tab, open the page again to carry on.
-3. Drift then checks each project on its own, which takes about 50 AI calls. Most of the Payments release is answered from saved replies; the other three projects need an AI key (below). How long it takes depends on the model: a free one can need a minute per answer, so about half an hour in all. OpenRouter's free models allow 50 calls a day: if they run out, the pages say so, and **Check now** carries on the next day. Until every page of a project has been read once, its inbox and Spec City say "Not final yet" and show only the gaps found so far, each with its quotes. The score, totals, hours and costs appear once they are complete.
+3. Drift then checks each project on its own, which takes about 50 AI calls. Most of the Payments release is answered from saved replies; the other three projects need an AI key (below). How long it takes depends on the model: a free one can need a minute per answer, so up to half an hour in all. One free tier can run out partway, so choose **Rolling** in Drift's settings and link more than one key. If every key runs out, the pages say so: press **Check now** the next day. Until every page of a project has been read once, its inbox and Spec City say "Not final yet" and show only the gaps found so far, each with its quotes. The score, totals, hours and costs appear once they are complete.
 4. Look around:
    - **City**: all four projects, a district each. Each building opens its epic in Jira and its spec in Confluence, and shows its open Drift gaps.
    - **Spec City**: one project's release at a time, with a button for each project you can open. **Open in 3D** in a project's Drift inbox goes straight to it.
@@ -180,6 +180,7 @@ forge install           # once for Jira, once for Confluence, on the same site
 | --- | --- | --- | --- |
 | **Groq** (default) | `groq` | `GROQ_API_KEY` | What we use now, on our paid Groq plan. Default model `openai/gpt-oss-120b`. |
 | OpenRouter | `openrouter` | `OPENROUTER_API_KEY` | One key for models from many companies, some free. Link it by pasting a key or with **Sign in with OpenRouter**. Default model `nvidia/nemotron-3.5-super-vl:free`; the page lists the other free ones. Free models allow 50 calls a day (1,000 once the account has bought $10 of credits) and may keep what they are sent, so use them on test data only. |
+| Rolling | `rolling` | one or more of OpenRouter, Gemini and Groq | OpenRouter first, then Gemini, then Groq, skipping any without a key. The next one answers when one's calls for the day run out, or it is busy, refuses or takes over two minutes. One that has run out is tried again every hour. Uses each one's default model, except `gemini-3.5-flash-lite` for Gemini, because the default is often too busy on the free tier. |
 | Atlassian Forge LLM | `forge` | none | Atlassian-hosted Claude models: nothing leaves Atlassian, keeps "Runs on Atlassian" possible, billed per use. Add the `llm` module (below). |
 | Google Gemini | `gemini` | `GEMINI_API_KEY` | Free tier available; on it Google may use what it receives, so use a paid key for customer data. |
 | None | `none` | none | Demo answers only. |
@@ -188,7 +189,7 @@ forge install           # once for Jira, once for Confluence, on the same site
 
 ```sh
 forge variables set --encrypt GROQ_API_KEY <your key>      # fallback keys are encrypted variables, never in code
-forge variables set DRIFT_AI_PROVIDER groq                 # optional: groq | openrouter | forge | gemini | none
+forge variables set DRIFT_AI_PROVIDER groq                 # optional: groq | openrouter | gemini | rolling | forge | none
 forge variables set DRIFT_AI_MODEL openai/gpt-oss-120b     # optional
 forge deploy
 ```
@@ -247,6 +248,8 @@ The app never claimed a ticket contradicted something when it didn't: all three 
 This is one run of one model (Gemini, free tier) on our own made-up project, scored from saved answers, so expect other projects and models to differ. Questions on tickets with real gaps are listed for a person to judge (4 here) and aren't counted. `npm run dryrun` and `npm run evaluate -- --ask` ask Gemini again (free key, see SETUP.md); with `DRYRUN_PROVIDER=openrouter` they ask OpenRouter instead.
 
 A free OpenRouter model (`nvidia/nemotron-3.5-super-vl:free`, 16 Dec) found the same 20 of 21 planted gaps in the demo with no false alarms on correct tickets, where the saved Gemini answers raise 2 in the same run. One of its 24 answers was dropped for leaving out a required field. We didn't run the harmless edits on it. Free calls were slow: 24 took 14 minutes, waits included. `DRYRUN_PROVIDER=openrouter npm run dryrun -- --try` repeats this without changing the saved answers.
+
+`gemini-3.5-flash-lite` (free tier, 19 Dec), which the rolling choice uses, found 19 of the 21 with 1 false alarm, and answered all 24 questions in under a minute. It also asked more questions that only repeat a mismatch. The harmless edits weren't run on it either.
 
 ### Known limits
 

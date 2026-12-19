@@ -30,8 +30,9 @@ const chat = async request => { forgeChat ??= (await import('@forge/llm')).chat;
  */
 export async function modelStatus() {
   const c = await config();
-  const key = await linkedKey(c.ai.provider);
-  return pickModel({ config: c, env: process.env, keys: key ? { [c.ai.provider]: key } : {}, saved: recordedModel(recordings), fetch, chat: c.ai.provider === 'forge' ? chat : undefined });
+  const ids = PROVIDERS[c.ai.provider].order ?? [c.ai.provider];
+  const linked = Object.fromEntries(await Promise.all(ids.map(async id => [id, await linkedKey(id)])));
+  return pickModel({ config: c, env: process.env, keys: linked, rests: keys, saved: recordedModel(recordings), fetch, chat: c.ai.provider === 'forge' ? chat : undefined });
 }
 export const model = async request => (await modelStatus()).model(request);
 export { chat as forgeChat };

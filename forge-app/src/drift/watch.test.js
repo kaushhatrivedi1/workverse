@@ -321,6 +321,17 @@ test('only the section a busy service missed is asked again, twice at most, and 
   assert.ok(page.checked, 'it was checked before, so its score still stands');
 });
 
+test("a used-up day is said at once, without trying again", async () => {
+  const s = site(); await s.link();
+  s.model = async r => { s.asked.push(r); throw Object.assign(new Error("Today's calls are used up"), { status: 429, dayUsedUp: true }); };
+  const steps = await inSteps(s, { pageIds: ['10'], full: true });
+  assert.ok(!steps.some(x => x?.wait));
+  assert.equal(s.asked.length, 4, 'two questions for each of the two sections, once');
+  const page = await s.store.getPage('10');
+  assert.equal(page.state, 'failed');
+  assert.match(page.error, /used up/);
+});
+
 test('a page edited between two steps is still checked for that edit', async () => {
   const s = site(); await s.link();
   await inSteps(s, { pageIds: ['10'] }, n => { if (n === 1) s.pages.set('10', { ...s.spec(['Export as CSV.', 'Admins only.']), version: 2 }); });

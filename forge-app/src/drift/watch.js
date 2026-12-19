@@ -4,11 +4,11 @@ import { adfLines } from './adf.js';
 import { asTickets, checkSpecSection, explain, linkedSection, pageSections } from './analyse.js';
 import { checkContracts, explainFile } from './contract-check.js';
 import { matchLines } from './lines.js';
+import { isBusy } from './llm/chain.js';
 import { checkMeeting, isMeetingNotes, meetingScope } from './meeting.js';
 
 const MAX_TICKETS = 60; // in one meeting notes check
 const MAX_TRIES = 2; // how often work is tried again when a service is busy
-const isBusy = e => e.status === 429 || e.status >= 500;
 // an error handed on from an earlier step is already in words
 const asText = explainIt => e => (typeof e === 'string' ? e : explainIt(e));
 const projectOf = issueKey => issueKey.slice(0, issueKey.lastIndexOf('-'));

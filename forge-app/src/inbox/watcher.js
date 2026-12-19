@@ -2,6 +2,7 @@
 import { InvocationError, InvocationErrorCode, Queue } from '@forge/events';
 import { analyseTicket } from '../drift/analyse.js';
 import { applyAnswers, readAnswers } from '../drift/answers.js';
+import { isBusy } from '../drift/llm/chain.js';
 import { checkStep, isWatched } from '../drift/watch.js';
 import { ticketNeedsCheck } from '../drift/live.js';
 import { confluenceAsApp, jiraAsApp, model, store } from './shared.js';
@@ -64,7 +65,7 @@ export async function driftWorker(event) {
     errors = [e];
   }
   if (step?.next) await push(step.next, step.wait ? 60 : 0);
-  const busy = errors.some(e => e.status === 429 || e.status >= 500);
+  const busy = errors.some(isBusy);
   if (busy && !asked && (event.retryContext?.retryCount ?? 0) < MAX_RETRIES) {
     return new InvocationError({ retryAfter: 60, retryReason: InvocationErrorCode.FUNCTION_UPSTREAM_RATE_LIMITED });
   }
