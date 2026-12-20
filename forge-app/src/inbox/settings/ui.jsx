@@ -149,7 +149,7 @@ function App() {
               {tried && <SectionMessage appearance={tried.ok ? 'success' : 'warning'}>{(tried.lines ?? [tried.text]).map(t => <Text key={t}>{t}</Text>)}</SectionMessage>}
             </>
           )}
-          <Text>Drift sends ticket text and short quotes from linked pages to the provider chosen here. Free OpenRouter models and Gemini's free tier may keep what they are sent and train on it, so use them on test data only. With Atlassian's own models, nothing leaves Atlassian.</Text>
+          <Text>Drift sends the text of the tickets and pages it checks, often a whole page, to the provider chosen here. Free OpenRouter models and Gemini's free tier may keep what they are sent and train on it, so use them on test data only. With Atlassian's own models, nothing leaves Atlassian.</Text>
         </Stack>
       </Box>
 
