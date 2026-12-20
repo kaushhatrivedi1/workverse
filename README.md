@@ -1,10 +1,11 @@
 # Workverse
 
-**A living digital twin of your company: its people, its work and its place.** Paste a feature spec and Workverse plans it in Jira around who is actually free and skilled, finds the past feature it most resembles (with its point of contact, GitHub release branch and Confluence spec), and waits for your approval before writing anything. The web app has four views:
+**A living digital twin of your company: its people, its work and its place.** Paste a feature spec and Workverse plans it in Jira around who is actually free and skilled, finds the past feature it most resembles (with its point of contact, GitHub release branch and Confluence spec), and waits for your approval before writing anything. The web app has five views:
 
 - **Plan**: spec in; epics, stories, estimates, sprints and assignees out, each with a reason, plus a Confluence draft in the precedent's structure.
 - **People**: the roster the planner reads, with skills, workload and leave, and onboarding and offboarding with ticket handover.
 - **City**: a year of feature history as a 3D town. Each district is a team and each building is a feature, and a time slider replays the year.
+- **Spec City**: one release as a city. Each building is a ticket, coloured by what [Drift](#drift-is-every-ticket-still-what-we-agreed) found.
 - **Site**: the 3D building for hardware and IT tickets (below).
 
 Open `http://localhost:5190/#plan` and click **Load demo company**. The planner is plain, tested JavaScript in `brain/planner.js` and needs no AI key.
@@ -44,9 +45,16 @@ forge install              # pick Jira, then run it again and pick Confluence, o
 
 1. In Jira, create a **software** project (Drift inbox doesn't show in Product Discovery projects).
 2. Open the project and choose **Drift inbox** in its sidebar, then **Load demo data**. It adds 15 tickets, a spec, an API file and meeting notes, with gaps planted between them.
-3. Wait for **Watched pages** to finish, open a finding and click **Review**, then **Update ticket**. Open that ticket to see the change.
+3. Wait for **Watched pages** to finish. You should see about 20 gaps.
+4. Change the client's mind: open the meeting notes from **Watched pages** and add this as a new bullet at the end of Decisions, exactly as written. Publish, and within about 3 minutes the two invoice export tickets are flagged too.
 
-The demo project is answered from saved replies, so no AI key is needed. To check your own pages too, link an AI key on the **Drift settings** page (Jira settings → Apps): choose a provider, paste your key and click **Save key**. OpenRouter has free models, and no new deploy is needed (details below).
+   ```text
+   Customers want CSV export as well as PDF, and any portal user can export, not just admins.
+   ```
+
+5. Find the gap about the first reminder email, click **Review**, then **Update ticket**. Open that ticket to see the change.
+
+In this order, the demo project is answered from saved replies and no AI key is needed. Once a ticket has been updated, or with any other edit, the check needs an AI model. To link one, and to check your own pages, open the **Drift settings** page (Jira settings → Apps): choose a provider, paste your key and click **Save key**. OpenRouter has free models, and no new deploy is needed (details below).
 
 ### C. One client, four connected projects, on your Jira and Confluence
 
@@ -122,7 +130,7 @@ It lives in `forge-app/` next to the rest of Workverse and adds:
 - **Drift inbox** (project page): every gap in the project. Review one to update the ticket, post a comment or dismiss it, with the wording yours to change first.
 - **Spec check** (panel on each ticket): link a ticket to its spec section, check it, and review what is found.
 - **Page watcher**: when a linked spec, its API file or a meeting notes page in the same space changes, the tickets it affects are checked again. Typos, formatting and moved lines are ignored.
-- **Drift agent** (Rovo, read-only): ask "What don't we know yet about this sprint?"
+- **Drift agent** (Rovo): ask "What don't we know yet about this sprint?" It can also update a ticket or dismiss a gap, and Rovo asks you to confirm first.
 
 | It finds | By comparing | Using |
 | --- | --- | --- |
@@ -171,8 +179,9 @@ forge install           # once for Jira, once for Confluence, on the same site
 ```
 
 1. Create an empty Jira project and a Confluence space, then open **Drift inbox** in the project and click **Load demo data**. It adds 15 tickets, a spec with an API file, and meeting notes, with gaps planted between them.
-2. Wait for **Watched pages** to say the check is done, then review a finding.
-3. Edit the meeting notes: under Decisions, add "Customers want CSV export as well as PDF, and any portal user can export, not just admins." Two more tickets are flagged.
+2. Wait for **Watched pages** to say the check is done.
+3. Edit the meeting notes: at the end of Decisions, add "Customers want CSV export as well as PDF, and any portal user can export, not just admins." Two more tickets are flagged.
+4. Review a finding and click **Update ticket**. Do this after step 3: the saved replies only cover tickets nobody has changed, so without an AI key the other order finds nothing new.
 
 **The AI model.** Demo text nobody has edited is answered from saved replies, so it is instant and repeatable; a Jira admin can turn that off in Drift's settings to send every check to the model. Everything else goes to the provider in Drift's settings (Jira settings → Apps → **Drift settings**, or **Configure** on Drift in Manage apps). Each site chooses its own provider and links its own key there:
 
