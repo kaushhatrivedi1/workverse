@@ -28,6 +28,22 @@ export function jiraClient(request) {
       return found;
     },
 
+    /** Whether this person may see a project at all. */
+    async canBrowse(projectKey) {
+      const res = await request(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=BROWSE_PROJECTS`, { headers: { accept: 'application/json' } });
+      if (res.status === 400 || res.status === 403 || res.status === 404) return false;
+      const r = await readJson(res, `Checking your access to ${projectKey}`);
+      return r.permissions?.BROWSE_PROJECTS?.havePermission === true;
+    },
+
+    /** Whether this person may edit the ticket. False too when they can't open it. */
+    async canEdit(key) {
+      const res = await request(route`/rest/api/3/mypermissions?issueKey=${key}&permissions=EDIT_ISSUES`, { headers: { accept: 'application/json' } });
+      if (res.status === 400 || res.status === 403 || res.status === 404) return false;
+      const r = await readJson(res, `Checking your access to ${key}`);
+      return r.permissions?.EDIT_ISSUES?.havePermission === true;
+    },
+
     async setDescription(key, adf) {
       const res = await request(route`/rest/api/3/issue/${key}`, {
         method: 'PUT', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ fields: { description: adf } }),

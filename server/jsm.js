@@ -1,5 +1,6 @@
 // Jira Service Management over REST with an API token (local web app).
 // The Forge app uses requestJira instead; same data, no token.
+import { issueKey } from './guard.js';
 const env = k => process.env[k];
 export const jsmConfigured = () => !!(env('JSM_SITE') && env('JSM_EMAIL') && env('JSM_TOKEN') && env('JSM_PROJECT'));
 
@@ -33,7 +34,7 @@ export async function fetchJsmTickets({ days = 90 } = {}) {
   do {
     const r = await jira('/rest/api/3/search/jql', {
       method: 'POST',
-      body: JSON.stringify({ jql: `project = ${env('JSM_PROJECT')} AND created >= -${days}d ORDER BY created ASC`, fields: ['summary', 'description', 'created', 'resolutiondate', 'status', 'reporter', 'priority'], maxResults: 100, nextPageToken }),
+      body: JSON.stringify({ jql: `project = "${env('JSM_PROJECT').replace(/["\\]/g, '')}" AND created >= -${days}d ORDER BY created ASC`, fields: ['summary', 'description', 'created', 'resolutiondate', 'status', 'reporter', 'priority'], maxResults: 100, nextPageToken }),
     });
     for (const i of r.issues) out.push(withSeedTimes({
       key: i.key, summary: i.fields.summary, description: adfText(i.fields.description),
@@ -48,6 +49,10 @@ export async function fetchJsmTickets({ days = 90 } = {}) {
 // Write the agent's decision back: link duplicates to the primary and explain on the primary ticket.
 export async function applyIncident({ incident, techName }) {
   if (!jsmConfigured()) { const e = new Error('Connect JSM first (see SETUP.md)'); e.status = 400; throw e; }
+  // these keys go into addresses, so they must be keys and nothing else
+  issueKey(incident?.primary);
+  if (!Array.isArray(incident.duplicates) || !Array.isArray(incident.tickets)) throw Object.assign(new Error('That incident is incomplete.'), { status: 400 });
+  incident.duplicates.forEach(issueKey);
   for (const dup of incident.duplicates) {
     await jira('/rest/api/3/issueLink', { method: 'POST', body: JSON.stringify({ type: { name: 'Duplicate' }, inwardIssue: { key: dup }, outwardIssue: { key: incident.primary } }) });
   }

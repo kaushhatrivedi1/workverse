@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Mark } from '../App.jsx';
-import { company, useCompany } from './store.js';
+import { company, useCompany, useCompanyStatus } from './store.js';
+import { inForge, openLink } from '../api.js';
+import CompanyLoader from './CompanyLoader.jsx';
 
-const TABS = [
+const ALL_TABS = [
   ['plan', 'Plan', 'Spec in, staffed plan out'],
   ['people', 'People', 'Roster, skills, leave'],
   ['city', 'City', 'Every feature you have built'],
   ['spec', 'Spec City', 'Where tickets drift from the spec'],
   ['site/dime', 'Site', 'Hardware and IT in the building'],
 ];
+// the same five pages locally and inside Jira; inside Jira every one of them reads Jira and Confluence
+const TABS = ALL_TABS;
 
 const typing = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
@@ -57,16 +61,23 @@ function Shortcuts({ onClose }) {
 
 export function Shell({ active, children, wide, standalone }) {
   const c = useCompany();
+  const status = useCompanyStatus();
+  useEffect(() => { if (!standalone) company.ensure(); }, [standalone]);
   return (
     <div className={`shell ${wide ? 'wide' : ''}`}>
       <header className="shell-top">
         <a className="brand" href="#plan">
           <Mark />
-          <div><h1>Workverse</h1><p>{c ? c.name : 'Your company, as a living twin'}</p></div>
+          <div><h1>Workverse</h1><p>{c ? (inForge ? `${c.name} · ${c.teams.length} ${c.teams.length === 1 ? 'project' : 'projects'}` : c.name) : 'Your company, as a living twin'}</p></div>
         </a>
         <Nav active={active} />
         <div className="top-right">
-          {c ? (
+          {inForge ? (c && (
+            <>
+              <span className="chip">From Jira and Confluence</span>
+              <button className="btn ghost sm" onClick={company.refresh} disabled={status.phase === 'refreshing'}>{status.phase === 'refreshing' ? 'Reading…' : 'Reload'}</button>
+            </>
+          )) : c ? (
             <>
               <span className="chip demo">Demo company</span>
               <button className="btn ghost sm" onClick={() => confirm('Reset the demo company? Plans you approved here are cleared.') && company.loadDemo()}>Reset</button>
@@ -74,9 +85,24 @@ export function Shell({ active, children, wide, standalone }) {
           ) : <button className="btn sm" onClick={company.loadDemo}>Load demo company</button>}
         </div>
       </header>
-      {c || standalone ? children : <Empty />}
+      {standalone || (c && !(inForge && status.phase === 'error')) ? children : inForge ? <InJira status={status} /> : <Empty />}
     </div>
   );
+}
+
+// inside Jira: reading, nothing loaded yet, or something went wrong
+function InJira({ status }) {
+  if (status.phase === 'none') return <CompanyLoader />;
+  if (status.phase === 'error') {
+    return (
+      <div className="empty-hero">
+        <p className="eyebrow">Couldn't read the company</p>
+        <h2>{status.error}</h2>
+        <button className="btn" onClick={company.refresh}>Try again</button>
+      </div>
+    );
+  }
+  return <div className="boot"><div className="boot-mark" /><span>Reading Jira and Confluence…</span></div>;
 }
 
 function Empty() {

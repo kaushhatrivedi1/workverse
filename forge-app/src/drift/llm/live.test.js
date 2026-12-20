@@ -26,8 +26,15 @@ test('busy is tried once more, then reported with its status so the queue retrie
   assert.equal(n, 2);
   n = 0;
   const daily = geminiModel({ apiKey: 'k', retryMs: 0, fetch: async () => { n++; return reply(429, { error: { message: 'Quota exceeded per day' } }); } });
-  await assert.rejects(daily(ask), /used up/);
+  await assert.rejects(daily(ask), e => e.dayUsedUp && /used up/.test(e.message));
   assert.equal(n, 1);
+  const inDetails = geminiModel({ apiKey: 'k', retryMs: 0, fetch: async () => { n++; return reply(429, { error: { message: 'You exceeded your current quota', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } }); } });
+  await assert.rejects(inDetails(ask), e => e.dayUsedUp);
+  assert.equal(n, 2);
+  const { groqModel } = await import('./groq.js');
+  const groq = groqModel({ apiKey: 'k', model: 'm', retryMs: 0, fetch: async () => { n++; return reply(429, { error: { message: 'Rate limit reached on tokens per day (TPD)' } }); } });
+  await assert.rejects(groq(ask), e => e.dayUsedUp);
+  assert.equal(n, 3);
 });
 
 test('saved answers win; the live model gets only what was never saved', async () => {
@@ -67,4 +74,15 @@ test('the picker uses the configured provider, and says what is missing', async 
   assert.match(pickModel({ config: resolveConfig(), env: {}, saved }).problem, /GROQ_API_KEY/);
   assert.equal(pickModel({ config: resolveConfig({ saved: { ai: { provider: 'forge' } } }), env: {}, saved, chat: async () => ({}) }).live, true);
   assert.equal(pickModel({ config: resolveConfig({ saved: { ai: { provider: 'none' } } }), env: {}, saved }).live, false);
+});
+
+test('an admin can send every check to the model instead of reusing saved answers, once a model is connected', async () => {
+  const { pickModel } = await import('./pick.js');
+  const { resolveConfig } = await import('../config.js');
+  const saved = recordedModel({ [requestKey(ask)]: 'saved' });
+  const fetch = async () => reply(200, { choices: [{ message: { content: 'live' } }] });
+  const answer = (savedAnswers, env) => pickModel({ config: resolveConfig({ env: { DRIFT_AI_PROVIDER: 'groq' }, saved: { demo: { savedAnswers } } }), env, saved, fetch }).model(ask);
+  assert.equal(await answer(undefined, { GROQ_API_KEY: 'k' }), 'saved', 'on unless switched off');
+  assert.equal(await answer(false, { GROQ_API_KEY: 'k' }), 'live');
+  assert.equal(await answer(false, {}), 'saved', 'without a model, the demo still works');
 });

@@ -26,6 +26,14 @@ modules:
         function: settingsResolver
       render: native
       title: Drift settings
+    # the same page behind the Configure button on Drift's entry in Manage apps, where admins look to link an AI key
+    - key: drift-configure
+      resource: drift-settings-ui
+      resolver:
+        function: settingsResolver
+      render: native
+      title: Drift settings
+      useAsConfig: true
   jira:issuePanel:
     - key: drift-panel
       resource: drift-panel-ui
@@ -268,7 +276,7 @@ modules:
       handler: index.onPageChange
     - key: driftWorker
       handler: index.driftWorker
-      timeoutSeconds: 600
+      timeoutSeconds: 900
 resources:
   - key: main
     path: static/workverse
@@ -305,6 +313,7 @@ permissions:
         # the AI checks on anything other than the demo data, with whichever provider the settings choose
         - api.groq.com
         - generativelanguage.googleapis.com
+        - openrouter.ai
 app:
   id: ari:cloud:ecosystem::app/b118bbed-e43e-40b3-9bf4-9c80b468c9a2
   runtime:

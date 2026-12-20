@@ -5,6 +5,20 @@ import { offboard, searchPeople, workload } from '../../../brain/planner.js';
 import { addDays } from '../../../brain/company.js';
 import { Shell, Avatar } from './Shell.jsx';
 import { company, useCompany } from './store.js';
+import { staffedBy } from './projects.js';
+import { inForge, openLink } from '../api.js';
+
+// inside Jira a save writes to Jira and Confluence first; the modal stays open with the reason if it fails
+function useSave(onClose) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const run = async (inJira, locally) => {
+    if (!inForge) { locally(); onClose(); return; }
+    setBusy(true); setError(null);
+    try { await inJira(); onClose(); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  return { busy, error, run };
+}
 
 const fmt = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
@@ -25,8 +39,8 @@ function Roster() {
       <div className="page-head">
         <div>
           <p className="eyebrow">People</p>
-          <h2 className="serif">{active.length} people in {c.teams.length} teams</h2>
-          <p className="dim">The planner reads this roster for every assignment: skills, capacity per sprint, open work and leave.</p>
+          <h2 className="serif">{active.length} people {inForge ? (c.teams.length === 1 ? `on ${c.teams[0].name}` : `on ${c.name}'s ${c.teams.length} projects`) : `in ${c.teams.length} teams`}</h2>
+          <p className="dim">The planner reads this roster for every assignment: skills, capacity per sprint, open work and leave.{inForge ? ' Each project keeps its own team page in Confluence, and edits there show up here.' : ''}</p>
         </div>
         <button className="btn" onClick={() => setModal({ type: 'onboard' })}>Onboard someone</button>
       </div>
@@ -38,9 +52,12 @@ function Roster() {
       <div className="teams">
         {c.teams.map(t => (
           <section key={t.id} className="team" style={{ '--t': t.color }}>
-            <h3><i />{t.name}<span className="muted">{c.epics.filter(e => e.team === t.id).length} features</span></h3>
+            <h3><i />{t.name}<span className="muted">{c.epics.filter(e => e.team === t.id).length} features{t.checking ? ' · Drift is still checking this project' : ''}</span>
+              {c.source?.teamPages?.[t.key] && <button className="link-btn small" onClick={() => openLink(c.source.teamPages[t.key])}>Team page ↗</button>}
+            </h3>
             {c.people.filter(p => p.team === t.id && p.active).map(p => {
               const l = load[p.id] ?? 0, pct = Math.min(100, Math.round((100 * l) / p.capacity));
+              const drifted = c.open.filter(x => x.assignee === p.id && x.gaps);
               return (
                 <div key={p.id} className={`person ${p.fresh ? 'fresh' : ''} ${hits ? (hits.has(p.id) ? 'hit' : 'miss') : ''}`} style={hits?.has(p.id) ? { order: hits.get(p.id).rank } : hits ? { order: 99 } : undefined}>
                   {hits?.get(p.id)?.rank === 1 && <span className="best">Best match</span>}
@@ -55,9 +72,10 @@ function Roster() {
                   <div className="skills">
                     {Object.entries(p.skills).sort((a, b) => b[1] - a[1]).map(([s, v]) => <span key={s} className="skill">{s}<i>{'●'.repeat(v)}<em>{'●'.repeat(5 - v)}</em></i></span>)}
                   </div>
-                  <div className="load" title={`${l} of ${p.capacity} points this sprint`}>
+                  <div className="load" title={`${l} points of open work in Jira. Capacity: ${p.capacity} points a sprint`}>
                     <span className="lbl">Load</span><div className="bar"><i style={{ width: `${pct}%`, background: pct > 85 ? 'var(--fault)' : pct > 60 ? 'var(--ticket)' : 'var(--tech)' }} /></div><span className="mono">{l}/{p.capacity}</span>
                   </div>
+                  {drifted.length > 0 && <a className="drifted small" href={`#spec/${t.key}`} title={drifted.map(x => `${x.id} ${x.title}`).join('\n')}>{drifted.length} of their tickets {drifted.length === 1 ? 'has' : 'have'} drifted from the spec</a>}
                   <LeaveStrip p={p} from={c.now} days={days} />
                 </div>
               );
@@ -101,16 +119,19 @@ function Modal({ title, children, onClose }) {
 }
 
 function Onboard({ c, onClose }) {
-  const [f, setF] = useState({ name: 'Marcus Lee', role: 'Backend engineer', team: 'pay', skills: 'node:3, api:3, postgres:2', capacity: 12 });
+  const [f, setF] = useState({ name: 'Marcus Lee', role: 'Backend engineer', team: c.teams[0]?.id, skills: 'node:3, api:3, postgres:2', capacity: 12 });
+  const { busy, error, run } = useSave(onClose);
   const set = k => e => setF({ ...f, [k]: e.target.value });
   const team = c.teams.find(t => t.id === f.team);
   const save = () => {
     const skills = Object.fromEntries(f.skills.split(',').map(s => s.trim().split(':')).filter(([k]) => k).map(([k, v]) => [k.trim().toLowerCase(), Math.max(1, Math.min(5, +v || 2))]));
-    company.update(s => {
-      s.people.push({ id: `p${s.people.length + 1}`, name: f.name.trim(), role: f.role, team: f.team, skills, capacity: +f.capacity || 12, tz: 'UTC', joined: s.now, active: true, leave: [], fresh: true });
-      return s;
-    });
-    onClose();
+    run(
+      () => company.onboard({ name: f.name.trim(), role: f.role, team: f.team, skills, capacity: +f.capacity || 12 }),
+      () => company.update(s => {
+        s.people.push({ id: `p${s.people.length + 1}`, name: f.name.trim(), role: f.role, team: f.team, skills, capacity: +f.capacity || 12, tz: 'UTC', joined: s.now, active: true, leave: [], fresh: true });
+        return s;
+      }),
+    );
   };
   const past = c.epics.filter(e => e.team === f.team).slice(-4);
   return (
@@ -123,31 +144,34 @@ function Onboard({ c, onClose }) {
         <label>Capacity (points per sprint, ramping up)<input type="number" value={f.capacity} onChange={set('capacity')} /></label>
       </div>
       <div className="note">
-        <b>On save, Workverse prepares</b>
+        <b>{inForge ? 'On save, Workverse writes' : 'On save, Workverse prepares'}</b>
         <ul>
           <li>A Jira onboarding checklist for {f.name.split(' ')[0]}</li>
           <li>A Confluence welcome page listing {team.name}'s past features and who to ask: {past.map(e => e.title).join(', ')}</li>
-          <li>A place in the roster, so the planner can assign to them from the next plan</li>
+          <li>A place in the roster{inForge ? ' page in Confluence' : ''}, so the planner can assign to them from the next plan</li>
         </ul>
       </div>
-      <div className="modal-foot"><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={!f.name.trim()}>Add to {team.name}</button></div>
+      {error && <p className="error-text">{error}</p>}
+      <div className="modal-foot"><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={!f.name.trim() || busy}>{busy ? 'Writing…' : `Add to ${team.name}`}</button></div>
     </Modal>
   );
 }
 
 function Offboard({ c, p, onClose }) {
-  const o = offboard(c, p.id);
+  const near = staffedBy(c, p.team, p.id); // their work stays on the project
+  const o = offboard(near, p.id);
   const [to, setTo] = useState(Object.fromEntries(o.tickets.map(t => [t.id, t.to])));
   const name = id => c.people.find(x => x.id === id)?.name ?? 'nobody yet';
-  const save = () => {
-    company.update(s => {
+  const { busy, error, run } = useSave(onClose);
+  const save = () => run(
+    () => company.offboard(p.id, { tickets: to, leads: Object.fromEntries(o.pointOfContactFor.filter(h => h.to).map(h => [h.epic, h.to])) }),
+    () => company.update(s => {
       s.people.find(x => x.id === p.id).active = false;
       for (const t of s.open) if (t.assignee === p.id) t.assignee = to[t.id];
       for (const h of o.pointOfContactFor) if (h.to) s.epics.find(e => e.id === h.epic).poc = h.to;
       return s;
-    });
-    onClose();
-  };
+    }),
+  );
   return (
     <Modal title={`Offboard ${p.name}`} onClose={onClose}>
       <p className="dim">{o.tickets.length ? `${p.name.split(' ')[0]} has ${o.tickets.length} open tickets. Each goes to the best-placed person still here; change any of them.` : 'No open tickets to hand over.'}</p>
@@ -155,7 +179,7 @@ function Offboard({ c, p, onClose }) {
         {o.tickets.map(t => (
           <div key={t.id} className="ho-row">
             <span className="key">{t.id}</span><span className="ho-title">{t.title}</span>
-            <select value={to[t.id]} onChange={e => setTo({ ...to, [t.id]: e.target.value })}>{c.people.filter(x => x.active && x.id !== p.id).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+            <select value={to[t.id]} onChange={e => setTo({ ...to, [t.id]: e.target.value })}>{near.people.filter(x => x.active && x.id !== p.id).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
             <span className="why">{to[t.id] === t.to ? t.reason : 'Changed by you'}</span>
           </div>
         ))}
@@ -163,14 +187,19 @@ function Offboard({ c, p, onClose }) {
       {o.pointOfContactFor.length > 0 && (
         <div className="note"><b>Point of contact handover</b><ul>{o.pointOfContactFor.map(h => <li key={h.epic}>{h.title}: {name(h.to)}</li>)}</ul></div>
       )}
-      <div className="modal-foot"><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn danger" onClick={save}>Offboard and reassign</button></div>
+      {error && <p className="error-text">{error}</p>}
+      <div className="modal-foot"><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn danger" onClick={save} disabled={busy}>{busy ? 'Writing…' : 'Offboard and reassign'}</button></div>
     </Modal>
   );
 }
 
 function Leave({ c, p, onClose }) {
   const [f, setF] = useState({ from: addDays(c.now, 7), to: addDays(c.now, 11), why: 'Vacation' });
-  const save = () => { company.update(s => { s.people.find(x => x.id === p.id).leave.push({ ...f }); return s; }); onClose(); };
+  const { busy, error, run } = useSave(onClose);
+  const save = () => run(
+    () => company.addLeave({ person: p.id, ...f }),
+    () => company.update(s => { s.people.find(x => x.id === p.id).leave.push({ ...f }); return s; }),
+  );
   return (
     <Modal title={`Leave for ${p.name}`} onClose={onClose}>
       <div className="form">
@@ -178,8 +207,9 @@ function Leave({ c, p, onClose }) {
         <label>To<input type="date" value={f.to} onChange={e => setF({ ...f, to: e.target.value })} /></label>
         <label>Reason<input value={f.why} onChange={e => setF({ ...f, why: e.target.value })} /></label>
       </div>
-      <p className="muted small">The next plan will route around these dates and say so.</p>
-      <div className="modal-foot"><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save}>Save leave</button></div>
+      <p className="muted small">The next plan will route around these dates and say so.{inForge ? ' Saved to the leave table in Confluence.' : ''}</p>
+      {error && <p className="error-text">{error}</p>}
+      <div className="modal-foot"><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={busy}>{busy ? 'Writing…' : 'Save leave'}</button></div>
     </Modal>
   );
 }

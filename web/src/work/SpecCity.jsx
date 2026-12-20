@@ -14,11 +14,16 @@ const FROM = { spec: 'Spec', meeting: 'Meeting notes', ticket: 'Ticket', contrac
 const DOC = { spec: 'spec', meeting: 'meeting', live: 'meeting', contract: 'contract' };
 const money = n => `$${Math.round(n).toLocaleString('en-US')}`;
 
-export default function SpecCityPage({ focus }) {
-  return <Shell active="spec" wide standalone><SpecCity focus={focus} /></Shell>;
+// "#spec/DD" opens project DD; "#spec/DD-12" opens ticket DD-12 in its project
+const TICKET = /^[A-Z][A-Z0-9_]*-\d+$/;
+
+export default function SpecCityPage({ focus: param }) {
+  const ticket = param && TICKET.test(param) ? param : null;
+  const project = ticket ? ticket.slice(0, ticket.lastIndexOf('-')) : param || undefined;
+  return <Shell active="spec" wide standalone><SpecCity focus={ticket} project={project} /></Shell>;
 }
 
-function SpecCity({ focus }) {
+function SpecCity({ focus, project }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [after, setAfter] = useState(false);
@@ -32,7 +37,27 @@ function SpecCity({ focus }) {
   const [only, setOnly] = useState(null);
   const [reading, setReading] = useState(null); // { doc, quote }
   const [guide, openGuide, closeGuide] = useGuide('spec-city');
-  useEffect(() => { api.driftCity().then(setData, e => setError(e.message)); }, []);
+  // the city on screen stays until the next project's is here; a slower answer for an earlier choice is ignored
+  useEffect(() => {
+    let current = true;
+    setError(null); setReading(null); setOnly(null); setSel(focus ?? null);
+    api.driftCity(project).then(d => { if (current) setData(d); }, e => { if (current) setError(e.message); });
+    return () => { current = false; };
+  }, [project]);
+  // Drift checks in the background, so inside Jira keep reading: often during a project's first check, otherwise now and
+  // then. The city is drawn again only when something changed.
+  useEffect(() => {
+    if (!inForge || !data) return undefined;
+    let current = true, timer;
+    const wait = () => { timer = setTimeout(read, data.pending ? 10_000 : 60_000); };
+    const read = async () => {
+      const d = document.hidden ? null : await api.driftCity(project).catch(() => null);
+      if (!current) return;
+      if (d && JSON.stringify(d) !== JSON.stringify(data)) setData(d); else wait();
+    };
+    wait();
+    return () => { current = false; clearTimeout(timer); };
+  }, [data, project]);
   useEffect(() => { if (focus) setSel(focus); }, [focus]);
   useEffect(() => {
     const onKey = ev => { if (ev.key === 'Escape') { if (reading) setReading(null); else setSel(null); } };
@@ -72,6 +97,7 @@ function SpecCity({ focus }) {
   if (!city) return <div className="city"><div className="spec-loading"><i />Raising the city…</div></div>;
   const ticket = sel && layout.lots.get(sel)?.e;
   const all = city.sections.flatMap(x => x.tickets);
+  const partly = all.filter(t => t.partly).length;
   const counts = Object.fromEntries(Object.keys(STATE).map(s => [s, all.filter(t => t.state === s).length]));
 
   return (
@@ -88,25 +114,33 @@ function SpecCity({ focus }) {
       </Canvas>
 
       <div className="city-legend spec-legend">
-        {Object.entries(STATE).map(([k, [col, label]]) => <span key={k}><i style={{ background: col }} />{label}</span>)}
+        {Object.entries(STATE).map(([k, [col]]) => <span key={k}><i style={{ background: col }} />{stateLabel(k, data.pending)}</span>)}
         <span><i className="arc" style={{ background: 'linear-gradient(90deg,#5b9dff,#ffb547,#35d6c6)' }} />Line = which document</span>
       </div>
 
-      {ticket ? <TicketCard t={ticket} onClose={() => setSel(null)} onQuote={open} inJira={inForge} /> : (
+      {ticket ? <TicketCard t={ticket} pending={data.pending} onClose={() => setSel(null)} onQuote={open} inJira={inForge} /> : (
         <aside className="rail left city-intro spec-intro">
-          <p className="eyebrow">Spec City · {data.project}</p>
-          <ScoreRing score={city.score} />
-          <div className="f-stats">
+          <p className="eyebrow">Spec City{data.client && data.projects?.find(x => x.key === data.project)?.client ? ` · ${data.client}` : ''} · {data.projects?.find?.(x => x.key === data.project)?.name ?? data.project}</p>
+          {data.projects?.length > 1 && data.projects[0].key && (
+            <div className="project-tabs" role="group" aria-label="Project">
+              {data.projects.map(x => <a key={x.key} href={`#spec/${x.key}`} className={x.key === data.project ? 'on' : ''} title={`${x.name} (${x.key})`}>{x.name}</a>)}
+            </div>
+          )}
+          <ScoreRing score={city.score} pending={data.pending} />
+          {!data.pending && <div className="f-stats">
             <span><b>{city.totals.gaps}</b>open gaps</span>
             <span><b>{city.savings.hours} h</b>rework at stake</span>
             <span><b>{money(city.savings.dollars)}</b>at {money(city.savings.rate)}/h</span>
-          </div>
-          <p className="lead">{city.score.tickets - city.score.aligned} of {city.score.tickets} tickets disagree with the spec, the meeting notes or the API file. Each building is a ticket: click one to see the exact words.</p>
+          </div>}
+          {data.pending ? <p className="lead">{PENDING[data.pending.state][1]} The score, totals, hours and costs appear when every page has been read. Until then, a coloured building is a gap Drift has already found: click it to see the exact words. Green can also mean "not checked yet".</p>
+            : <p className="lead">{city.score.tickets - city.score.aligned} of {city.score.tickets} tickets disagree with the spec, the meeting notes or the API file. Each building is a ticket: click one to see the exact words.</p>}
+          {data.hidden > 0 && <p className="muted small">{data.hidden} {data.hidden === 1 ? 'ticket is' : 'tickets are'} left out, because {data.hidden === 1 ? 'its' : 'their'} spec in Confluence can't be opened.</p>}
+          {partly > 0 && <p className="muted small">{partly} {partly === 1 ? 'ticket also answers' : 'tickets also answer'} to pages you can't open. Anything Drift found there isn't shown or counted here.</p>}
           <GuideButton onClick={openGuide} />
-          <FixFirst tickets={all} onPick={setSel} />
-          <div className="team-keys">{Object.entries(STATE).map(([k, [col, label]]) => (
+          {!data.pending && <FixFirst tickets={all} onPick={setSel} />}
+          <div className="team-keys">{Object.entries(STATE).map(([k, [col]]) => (
             <button key={k} className={only === k ? 'on' : only ? 'off' : ''} aria-pressed={only === k} onClick={() => setOnly(x => (x === k ? null : k))}>
-              <i style={{ background: col }} />{label}<em>{counts[k]}</em>
+              <i style={{ background: col }} />{stateLabel(k, data.pending)}{!data.pending && <em>{counts[k]}</em>}
             </button>
           ))}</div>
           {data.before && data.after && (
@@ -122,7 +156,7 @@ function SpecCity({ focus }) {
             <div className="seg">{Object.entries(THEMES).map(([id, t]) => <button key={id} className={themeId === id ? 'on' : ''} aria-pressed={themeId === id} title={t.note} onClick={() => choose({ theme: id })}>{t.label}</button>)}</div>
             <div className="seg">{Object.entries(STYLES).map(([id, label]) => <button key={id} className={styleId === id ? 'on' : ''} aria-pressed={styleId === id} onClick={() => choose({ style: id })}>{label}</button>)}</div>
           </div>
-          <p className="muted small">Estimate: a requirement fixed at acceptance testing costs at least {city.savings.lateFactor}× as much as one fixed before the sprint.</p>
+          {!data.pending && <p className="muted small">Estimate: a requirement fixed at acceptance testing costs at least {city.savings.lateFactor}× as much as one fixed before the sprint.</p>}
         </aside>
       )}
 
@@ -149,9 +183,29 @@ function FixFirst({ tickets, onPick }) {
   );
 }
 
-function ScoreRing({ score }) {
-  const r = 34, c = 2 * Math.PI * r, v = score.score ?? 0;
+// until every page has been read once there is no score, and nothing is added up
+const PENDING = {
+  running: ['Still reading pages', 'Drift is still reading some of this project\'s pages for the first time. This page updates by itself.'],
+  stopped: ['A check stopped', "A check stopped before it finished. The project's Drift inbox shows which one, and can start it again."],
+  new: ['Pages not read yet', "Some linked pages haven't been read yet. Start their check in the project's Drift inbox."],
+};
+
+// before the first check is finished, a ticket without gaps may simply not have been checked
+const stateLabel = (state, pending) => (pending && state === 'aligned' ? 'No gaps so far' : STATE[state][1]);
+
+function ScoreRing({ score, pending }) {
+  const r = 34, c = 2 * Math.PI * r, v = score?.score ?? 0;
   const col = v >= 80 ? STATE.aligned[0] : v >= 50 ? STATE.question[0] : STATE.contradicts[0];
+  if (pending) {
+    return (
+      <div className="score-ring pending" role="status">
+        <svg viewBox="0 0 84 84" width="84" height="84" aria-hidden="true">
+          <circle cx="42" cy="42" r={r} fill="none" stroke={STATE.question[0]} strokeOpacity="0.7" strokeWidth="8" strokeDasharray={`${c / 24} ${c / 24}`} />
+        </svg>
+        <div><b>Not final yet</b><span>sprint alignment</span><em>{PENDING[pending.state][0]}{pending.left ? `, ${pending.left} spec ${pending.left === 1 ? 'section' : 'sections'} to go` : ''}</em></div>
+      </div>
+    );
+  }
   return (
     <div className="score-ring">
       <svg viewBox="0 0 84 84" width="84" height="84" aria-hidden="true">
@@ -163,8 +217,8 @@ function ScoreRing({ score }) {
   );
 }
 
-function TicketCard({ t, onClose, onQuote, inJira }) {
-  const [col, label] = STATE[t.state];
+function TicketCard({ t, pending, onClose, onQuote, inJira }) {
+  const [col] = STATE[t.state], label = stateLabel(t.state, pending);
   return (
     <aside className="rail left feature spec-card">
       <div className="f-head">
@@ -181,9 +235,12 @@ function TicketCard({ t, onClose, onQuote, inJira }) {
           )}
         </div>
       )}
-      {t.gaps.length === 0 ? <p className="dim">No open gaps. This ticket agrees with its spec, the meeting notes and the API file.</p> : (
+      {t.also?.length > 0 && <p className="muted small">Also checked against {t.also.map((a, i) => <span key={a.url + a.title}>{i > 0 && ', '}<a href={a.url} onClick={ev => { ev.preventDefault(); openLink(a.url); }}>{a.title}</a></span>)}, because this work depends on it.</p>}
+      {t.partly && <p className="muted small">This ticket also answers to a page you can't open, so there may be gaps that aren't shown here.</p>}
+      {t.gaps.length === 0 ? <p className="dim">{pending ? "No gaps so far. Drift hasn't finished checking this project." : t.partly ? 'No open gaps in the pages you can open.' : 'No open gaps. This ticket agrees with its spec, the meeting notes and the API file.'}</p> : (
         <>
-          <div className="f-stats"><span><b>{t.gaps.length}</b>open {t.gaps.length === 1 ? 'gap' : 'gaps'}</span><span><b>{t.hours} h</b>rework at stake</span></div>
+          {pending ? <p className="muted small">Found so far. Drift hasn't finished checking this project, so there may be more.</p>
+            : <div className="f-stats"><span><b>{t.gaps.length}</b>open {t.gaps.length === 1 ? 'gap' : 'gaps'}</span><span><b>{t.hours} h</b>rework at stake</span></div>}
           {t.gaps.map(g => (
             <div key={g.id} className="f-block gap" style={{ '--src': g.type === 'unknown' ? STATE.question[0] : SOURCES[sourceOf(g.type)].color }}>
               <span className="lbl">{KIND[g.type]}{g.confidence !== 'high' ? ` · ${g.confidence} confidence` : ''}{g.answered ? ' · client answered' : ''}</span>
@@ -193,7 +250,7 @@ function TicketCard({ t, onClose, onQuote, inJira }) {
                   <span>{FROM[e.from] ?? 'Source'}</span>“{e.quote}”{e.from !== 'ticket' && <i>↗</i>}
                 </button>
               ))}
-              <span className="muted small">Settling it now saves about {g.hours} h</span>
+              {!pending && <span className="muted small">Settling it now saves about {g.hours} h</span>}
             </div>
           ))}
         </>

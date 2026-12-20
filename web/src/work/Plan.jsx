@@ -1,6 +1,6 @@
 // The hero: paste a spec, get a staffed and scheduled plan with a precedent from history, review it,
 // approve it. Nothing is written anywhere until Approve.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { plan as makePlan, risk } from '../../../brain/planner.js';
 import { addDays } from '../../../brain/company.js';
 import { Shell, Avatar } from './Shell.jsx';
@@ -13,6 +13,8 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 import { company, useCompany } from './store.js';
+import { staffedBy } from './projects.js';
+import { api, inForge, openLink } from '../api.js';
 
 const SAMPLES = {
   'Apple Pay checkout': `Apple Pay and Google Pay in web checkout
@@ -61,29 +63,64 @@ export default function PlanPage() {
 
 function Planner() {
   const c = useCompany();
-  const [spec, setSpec] = useState(SAMPLES['Apple Pay checkout']);
+  const [spec, setSpec] = useState(inForge ? '' : SAMPLES['Apple Pay checkout']);
+  // inside Jira: agreed specs in the projects' Confluence spaces without an epic yet, and the one being planned
+  const [waiting, setWaiting] = useState(null);
+  const [source, setSource] = useState(null);
+  const [specError, setSpecError] = useState(null);
+  const listSpecs = () => api.specs().then(r => (r.error ? setSpecError(r.error) : setWaiting(r.specs)), e => setSpecError(e.message));
+  useEffect(() => { if (inForge) listSpecs(); }, []);
+  async function choose(s) {
+    setSpecError(null); setResult(null); setApproved(null);
+    const r = await api.specText(s.id).catch(e => ({ error: e.message }));
+    if (r.error) return setSpecError(r.error);
+    setSource({ ...s, url: r.url }); setSpec(r.text);
+  }
   const [result, setResult] = useState(null);
   const [overrides, setOverrides] = useState({});
   const [stage, setStage] = useState(null);
   const [approved, setApproved] = useState(null);
+  const [writing, setWriting] = useState(false);
+  const [writeError, setWriteError] = useState(null);
   const team = id => c.teams.find(t => t.id === id);
   const person = id => c.people.find(p => p.id === id);
+
+  // the project that does the work: the one whose space holds the spec, otherwise the one that built the precedent
+  const projectOf = r => source?.team ?? c.epics.find(e => e.id === r?.precedents[0]?.id)?.team ?? c.teams[0]?.id;
+  function planFor(text) {
+    const first = makePlan(c, text);
+    const own = staffedBy(c, projectOf(first));
+    return own === c ? first : { ...makePlan(own, text), project: projectOf(first) };
+  }
 
   function run() {
     setApproved(null); setOverrides({}); setResult(null);
     // the work is instant; the staged reveal just lets you read what it is doing
     const steps = ['Reading the spec', 'Searching a year of features for a precedent', 'Checking skills, workload and leave', 'Packing sprints and assigning'];
     steps.forEach((s, i) => setTimeout(() => setStage(s), i * 320));
-    setTimeout(() => { setResult(makePlan(c, spec)); setStage(null); }, steps.length * 320);
+    setTimeout(() => { setResult(planFor(spec)); setStage(null); }, steps.length * 320);
   }
 
   const items = useMemo(() => result?.items.map(it => ({ ...it, assignee: overrides[it.id] ?? it.assignee, manual: !!overrides[it.id] })) ?? [], [result, overrides]);
   const top = result?.precedents[0] && c.epics.find(e => e.id === result.precedents[0].id);
 
-  function approve() {
+  async function approve() {
+    if (inForge) {
+      // inside Jira: the epic, its stories and the Confluence draft are created, then the company is read again
+      setWriting(true); setWriteError(null);
+      try {
+        const r = await company.approvePlan({
+          plan: { title: result.title, spec: result.spec, sprints: result.sprints, confluence: result.confluence, specPageId: source?.id },
+          items: items.map(i => ({ ...i, section: result.epics[i.epic]?.title })), teamKey: projectOf(result), precedentKey: top?.key,
+        });
+        setApproved({ key: r.key, writes: r.writes, real: true });
+        setSource(null); listSpecs();
+      } catch (e) { setWriteError(e.message); } finally { setWriting(false); }
+      return;
+    }
     const writes = writesFor(c, result, items, top);
     company.update(s => {
-      const T = s.teams.find(t => t.id === (top?.team ?? 'pay'));
+      const T = s.teams.find(t => t.id === (top?.team ?? s.teams[0].id));
       const n = Math.max(...s.epics.filter(e => e.team === T.id).map(e => +e.key.split('-')[1])) + 11;
       const key = `${T.key}-${n}`;
       s.epics.push({
@@ -107,20 +144,31 @@ function Planner() {
       <section className="spec-pane">
         <p className="eyebrow">New plan</p>
         <h2 className="serif">Your spec goes in. A staffed, scheduled plan comes out.</h2>
-        <div className="samples">{Object.keys(SAMPLES).map(k => <button key={k} className="pill" onClick={() => { setSpec(SAMPLES[k]); setResult(null); }}>{k}</button>)}</div>
-        <textarea value={spec} onChange={e => setSpec(e.target.value)} spellCheck={false} placeholder="Paste a feature spec, a Confluence page or a bug report…" />
+        {inForge ? (
+          <>
+            <span className="lbl">Specs in Confluence waiting for a plan</span>
+            <div className="samples">
+              {waiting?.map(s => <button key={s.id} className={`pill ${source?.id === s.id ? 'on' : ''}`} onClick={() => choose(s)} title={`In ${team(s.team)?.name ?? s.team}'s Confluence space`}>{s.title.replace(/: spec$/i, '')} <span className="muted">{s.team}</span></button>)}
+              {waiting?.length === 0 && <span className="muted small">None. Add a page under a project's specs page in Confluence, or paste a spec below.</span>}
+              {!waiting && !specError && <span className="muted small">Looking in Confluence…</span>}
+            </div>
+            {source && <p className="muted small">From <a href={source.url} onClick={e => { e.preventDefault(); openLink(source.url); }}>{source.title}</a>, for {team(source.team)?.name}. <button className="link-btn" onClick={() => { setSource(null); setSpec(''); setResult(null); }}>Paste a spec instead</button></p>}
+            {specError && <p className="error-text">{specError}</p>}
+          </>
+        ) : <div className="samples">{Object.keys(SAMPLES).map(k => <button key={k} className="pill" onClick={() => { setSpec(SAMPLES[k]); setResult(null); }}>{k}</button>)}</div>}
+        <textarea value={spec} onChange={e => setSpec(e.target.value)} spellCheck={false} readOnly={Boolean(source)} placeholder="Paste a feature spec, a Confluence page or a bug report…" />
         <button className="btn big" onClick={run} disabled={!spec.trim() || !!stage}>{stage ? 'Planning…' : result ? 'Plan again' : 'Plan this'}</button>
         <p className="muted small">Reads {c.epics.length} past features and {c.people.filter(p => p.active).length} people. Nothing is created until you approve.</p>
       </section>
 
       <section className="plan-pane">
-        {!result && !stage && <Idle c={c} onReopen={setSpec} />}
+        {!result && !stage && <Idle c={c} onReopen={t => { setSource(null); setSpec(t); }} />}
         {stage && <div className="stage"><div className="boot-mark" /><b>{stage}</b></div>}
         {result && (
           <>
             <div className="plan-head">
               <div>
-                <p className="eyebrow">Draft plan</p>
+                <p className="eyebrow">Draft plan{result.project ? ` · ${team(result.project)?.name}` : ''}</p>
                 <h2>{result.title}</h2>
                 {result.summary && <p className="dim">{result.summary}</p>}
               </div>
@@ -162,7 +210,7 @@ function Planner() {
                       <Avatar name={person(it.assignee)?.name ?? '?'} team={team(person(it.assignee)?.team)} />
                       <div>
                         <select value={it.assignee ?? ''} onChange={ev => setOverrides(o => ({ ...o, [it.id]: ev.target.value }))}>
-                          {c.people.filter(p => p.active).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                          {(result.project ? staffedBy(c, result.project) : c).people.filter(p => p.active).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                         </select>
                         <div className="why">{it.manual ? 'Changed by you' : it.reason}</div>
                       </div>
@@ -185,13 +233,16 @@ function Planner() {
             <div className="approve-bar">
               {approved ? (
                 <div className="approved">
-                  <b>Approved as {approved.key}.</b> {approved.writes.length} changes recorded for this demo company. In the Forge app the same Approve writes them to Jira, Confluence and GitHub. <a href={`#city/${approved.key}`}>See it rise in the City →</a>
-                  <ul>{approved.writes.map((w, i) => <li key={i}><span className="tag">{w.where}</span>{w.what}</li>)}</ul>
+                  {approved.real
+                    ? <><b>Approved as {approved.key}.</b> Written to Jira and Confluence: </>
+                    : <><b>Approved as {approved.key}.</b> {approved.writes.length} changes recorded for this demo company. Inside Jira, the same Approve writes the Jira and Confluence ones for real. </>}
+                  <a href={`#city/${approved.key}`}>See it rise in the City →</a>
+                  <ul>{approved.writes.map((w, i) => <li key={i}><span className="tag">{w.where}</span>{w.url ? <a href={w.url} onClick={e => { e.preventDefault(); openLink(w.url); }}>{w.what}</a> : w.what}</li>)}</ul>
                 </div>
               ) : (
                 <>
-                  <span className="muted">Nothing has been written yet. Change any assignee above, then approve.</span>
-                  <button className="btn big" onClick={approve}>Approve and create</button>
+                  <span className="muted">{writeError ?? (inForge ? 'Nothing has been written yet. Change any assignee above, then approve: the epic and its stories are created in Jira, with the spec linked in Confluence.' : 'Nothing has been written yet. Change any assignee above, then approve.')}</span>
+                  <button className="btn big" onClick={approve} disabled={writing}>{writing ? 'Writing to Jira…' : 'Approve and create'}</button>
                 </>
               )}
             </div>
@@ -258,13 +309,13 @@ function Precedent({ c, p, e, others, team, poc }) {
         <span className="eyebrow">Closest past feature</span>
         <a className="btn ghost sm" href={`#city/${e.id}`}>Show in City</a>
       </div>
-      <h3><span className="key">{e.key}</span> {e.title}</h3>
+      <h3>{e.url ? <a className="key" href={e.url} onClick={ev => { ev.preventDefault(); openLink(e.url); }} title="Open the epic in Jira">{e.key}</a> : <span className="key">{e.key}</span>} {e.title}</h3>
       <p className="dim">{p.why}. Shipped {e.outcome === 'late' ? 'late' : e.outcome === 'on-time' ? 'on time' : e.outcome} by {team.name}, {fmtRange(e)}.</p>
       <div className="prec-grid">
-        <div><span className="lbl">Point of contact</span><div className="row"><Avatar name={poc.name} team={team} size={24} />{poc.name}{!poc.active && <em> (left)</em>}</div></div>
+        {poc && <div><span className="lbl">Point of contact</span><div className="row"><Avatar name={poc.name} team={team} size={24} />{poc.name}{!poc.active && <em> (left)</em>}</div></div>}
         <div><span className="lbl">Team</span><div className="row">{members.map(m => <Avatar key={m.id} name={m.name} team={team} size={22} />)}</div></div>
         <div><span className="lbl">GitHub</span>{e.github.url ? <a href={e.github.url} target="_blank" rel="noreferrer" className="mono">{e.github.repo}#{e.github.issue}</a> : <span className="mono" title="Demo company: not a real repository">{e.github.repo}#{e.github.issue}</span>}<div className="mono small">{e.branch}</div></div>
-        <div><span className="lbl">Confluence</span><span>{e.confluence.title}</span></div>
+        <div><span className="lbl">Confluence</span>{e.confluence.url ? <a href={e.confluence.url} onClick={ev => { ev.preventDefault(); openLink(e.confluence.url); }}>{e.confluence.title}</a> : <span>{e.confluence.title}</span>}</div>
       </div>
       {others.length > 0 && <p className="muted small">Also similar: {others.map(o => o.title).join(', ')}</p>}
     </div>
@@ -317,7 +368,7 @@ function Idle({ c, onReopen }) {
         <li><b>Breaks the spec down</b> into epics and stories, each with the skills it needs, an estimate and acceptance criteria.</li>
         <li><b>Remembers.</b> Finds the past feature most like this one, with its point of contact, team, GitHub release branch and Confluence spec.</li>
         <li><b>Staffs it.</b> Scores people on skill, workload, leave and whether they built the precedent. Every pick has a reason.</li>
-        <li><b>Waits for you.</b> Nothing reaches Jira, Confluence or GitHub until you approve.</li>
+        <li><b>Waits for you.</b> Nothing reaches Jira or Confluence until you approve.</li>
       </ol>
       {c.plans?.length > 0 && <YourPlans c={c} onReopen={onReopen} />}
       <p className="eyebrow">Recently built here</p>

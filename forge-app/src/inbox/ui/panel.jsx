@@ -9,7 +9,7 @@ function App() {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(null); // which action is running
   const [error, setError] = useState(null);
-  const [checked, setChecked] = useState(null); // { problems } once a check has finished
+  const [asked, setAsked] = useState(false); // a check was started from here, so say so when it found nothing
   const [adding, setAdding] = useState(false);
   const [reviewing, setReviewing] = useState(null);
 
@@ -17,22 +17,28 @@ function App() {
     setBusy(name); setError(null);
     try {
       const r = await call(name, payload);
-      setData({ links: r.links, findings: r.findings });
-      setChecked(name === 'analyse' ? { problems: r.problems } : null);
+      setData(r);
+      if (name !== 'panel') setAsked(name === 'analyse');
       setAdding(false);
     } catch (e) { setError(e.message || 'Something went wrong. Try again.'); }
     setBusy(null);
   };
   useEffect(() => { run('panel'); }, []);
+  // the check runs in the background, so keep asking while it does
+  useEffect(() => {
+    if (!data?.checking) return undefined;
+    const timer = setTimeout(() => call('panel').then(setData, () => setData(d => ({ ...d }))), 4000);
+    return () => clearTimeout(timer);
+  }, [data]);
 
   if (!data) return error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : <Spinner label="Loading" />;
-  const { links, findings } = data;
+  const { links, hiddenLinks, findings, checking, problems } = data;
   const linked = links.length > 0;
 
   return (
     <Stack space="space.200">
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
-      {checked?.problems.map(p => <SectionMessage key={p} appearance="warning"><Text>{p}</Text></SectionMessage>)}
+      {!checking && problems.map(p => <SectionMessage key={p} appearance="warning"><Text>{p}</Text></SectionMessage>)}
 
       {links.map(l => (
         <Inline key={`${l.pageId}:${l.sectionId ?? ''}`} space="space.100" alignBlock="center">
@@ -40,17 +46,19 @@ function App() {
           <Button appearance="subtle" spacing="compact" isDisabled={Boolean(busy)} onClick={() => run('unlink', { pageId: l.pageId, section: l.sectionId })}>Unlink</Button>
         </Inline>
       ))}
+      {hiddenLinks > 0 && <Text>{links.length ? 'This ticket is also linked to a spec' : 'This ticket is linked to a spec'} you can't open, so its findings aren't shown.</Text>}
       {(!linked || adding) && <LinkPicker suggest={!linked} busy={busy === 'link'} onLink={p => run('link', p)} onCancel={linked ? () => setAdding(false) : null} />}
 
       {linked && !adding && (
         <Inline space="space.100">
-          <LoadingButton appearance="primary" isLoading={busy === 'analyse'} isDisabled={Boolean(busy)} onClick={() => run('analyse')}>Check this ticket</LoadingButton>
+          <LoadingButton appearance="primary" isLoading={busy === 'analyse' || checking} isDisabled={Boolean(busy) || checking} onClick={() => run('analyse')}>Check this ticket</LoadingButton>
           <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => setAdding(true)}>Link another section</Button>
         </Inline>
       )}
 
+      {checking && <Text>Checking against the spec. This can take a few minutes; you can leave and come back.</Text>}
       {findings.map(f => <Finding key={f.id} finding={f} onReview={() => setReviewing(f)} />)}
-      {checked && !findings.length && !checked.problems.length && <Text>No gaps or open questions found.</Text>}
+      {asked && !checking && !findings.length && !problems.length && <Text>No gaps or open questions found.</Text>}
       <ModalTransition>
         {reviewing && <Review key={reviewing.id} row={reviewing} onClose={() => setReviewing(null)} onDone={() => { setReviewing(null); run('panel'); }} />}
       </ModalTransition>

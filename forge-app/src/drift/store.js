@@ -94,13 +94,18 @@ export function createStore(backend) {
     findingsForScope: async scope => (await values('drift:finding:')).filter(f => f.scope === scope),
     findingsForProject: projectKey => values(`drift:finding:${projectKey}-`),
 
+    // the last check someone asked for from a ticket: { state: 'checking'|'done', at, notes: [{ text, pageId }] }
+    saveTicketCheck: (issueKey, check) => backend.set(`drift:ticketcheck:${issueKey}`, check),
+    ticketCheck: issueKey => backend.get(`drift:ticketcheck:${issueKey}`),
+
     // what a Jira admin saved on the settings page (never keys)
     getConfig: () => backend.get('drift:config'),
     setConfig: saved => backend.set('drift:config', saved),
 
     // one alignment score a day per project, for the trend line
     saveScore: (projectKey, score) => backend.set(`drift:score:${projectKey}:${score.day}`, score),
-    scores: async projectKey => (await values(`drift:score:${projectKey}:`)).sort((a, b) => a.day.localeCompare(b.day)),
+    // scores without `full` are from before it was recorded, when an unfinished check still got one: nobody can tell them apart
+    scores: async projectKey => (await values(`drift:score:${projectKey}:`)).filter(s => s.full).sort((a, b) => a.day.localeCompare(b.day)),
 
     // what "Load demo data" has created so far
     getDemo: projectKey => backend.get(demoKey(projectKey)),

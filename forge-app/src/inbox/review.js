@@ -1,15 +1,15 @@
 // Deciding on a finding, shared by the inbox and the issue panel. Everything here runs as the person clicking, so
 // they can only see and change what Jira and Confluence already let them.
-import { pageOf, readablePages } from '../drift/access.js';
+import { seenBy } from '../drift/access.js';
 import { approve, DecisionError, dismiss, previewEdit, reopen, stuck } from '../drift/decide.js';
 import { confluence, jira, needsAccess, store } from './shared.js';
+import { checkAgain } from './watcher.js';
 
-/** Open and decided findings this person may see, with each ticket's status. */
-export async function reviewable(findings) {
-  if (!findings.length) return { open: [], decided: [], hidden: 0 };
-  const [can, issues] = await Promise.all([readablePages(findings.map(pageOf), confluence()), jira().issues([...new Set(findings.map(f => f.issueKey))])]);
-  const ticketOf = new Map(issues.map(i => [i.key, i]));
-  const shown = findings.filter(f => ticketOf.has(f.issueKey) && (!pageOf(f) || can.has(pageOf(f))));
+/** What the person using the screen may see of these findings (see drift/access.js). */
+export const seen = (findings, also) => seenBy({ jira: jira(), confluence: confluence() }, findings, also);
+
+/** Open and decided findings for the inbox, from what `seen` let through, with each ticket's status. */
+export function reviewable(findings, { shown, tickets: ticketOf }) {
   const row = f => {
     const t = ticketOf.get(f.issueKey);
     return { id: f.id, type: f.type, issueKey: f.issueKey, summary: f.summary, confidence: f.confidence, ticket: t.summary, status: t.status, done: t.done, answered: Boolean(f.answer) };
@@ -22,6 +22,17 @@ export async function reviewable(findings) {
   };
 }
 
+/** Deciding for the whole team takes the same right as changing the ticket. */
+export async function mustEdit(issueKey) {
+  if (!(await jira().canEdit(issueKey))) throw new DecisionError(`You need permission to edit ${issueKey} to do this.`);
+}
+
+/** Approves a finding as the person asking. New wording can settle the ticket's other gaps or open new ones, so check it again. */
+export async function approveFinding(input) {
+  await approve({ ...input, jira: jira(), store });
+  if (input.how === 'edit') await checkAgain(input.issueKey);
+}
+
 /** Adds the review calls to a resolver. `allowed` says whether this screen may touch that ticket. */
 export function defineReview(resolver, allowed) {
   const define = (name, fn) => resolver.define(name, async req => {
@@ -29,8 +40,7 @@ export function defineReview(resolver, allowed) {
     try {
       if (typeof issueKey !== 'string' || typeof id !== 'string' || !allowed(req, issueKey)) throw new DecisionError('That finding belongs to another project.');
       const finding = await store.getFinding(issueKey, id);
-      const visible = finding && (!pageOf(finding) || (await readablePages([pageOf(finding)], confluence())).size > 0);
-      if (!visible) throw new DecisionError('This finding no longer applies. Reload to see the current list.');
+      if (!finding || !(await seen([finding])).shown.length) throw new DecisionError('This finding no longer applies. Reload to see the current list.');
       return await fn({ finding, issueKey, id, payload: req.payload, accountId: req.context.accountId });
     } catch (e) {
       if (needsAccess(e)) throw e;
@@ -41,9 +51,10 @@ export function defineReview(resolver, allowed) {
 
   define('finding', async ({ finding }) => ({ finding, edit: await previewEdit({ finding, jira: jira() }) }));
   define('approve', async ({ issueKey, id, payload, accountId }) => {
-    await approve({ issueKey, id, how: payload.how, words: payload.words, seen: payload.seen, accountId, jira: jira(), store });
+    await approveFinding({ issueKey, id, how: payload.how, words: payload.words, seen: payload.seen, accountId });
     return { ok: true };
   });
-  define('dismiss', async ({ issueKey, id, accountId }) => { await dismiss({ issueKey, id, accountId, store }); return { ok: true }; });
-  define('reopen', async ({ issueKey, id }) => { await reopen({ issueKey, id, store }); return { ok: true }; });
+  // these two write nothing to Jira, so Jira can't refuse them: ask it first
+  define('dismiss', async ({ issueKey, id, accountId }) => { await mustEdit(issueKey); await dismiss({ issueKey, id, accountId, store }); return { ok: true }; });
+  define('reopen', async ({ issueKey, id }) => { await mustEdit(issueKey); await reopen({ issueKey, id, store }); return { ok: true }; });
 }

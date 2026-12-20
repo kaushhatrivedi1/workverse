@@ -15,10 +15,10 @@ export function alignment({ links, findings }, countFrom = DEFAULTS.score.countF
 
 const DAYS = 30;
 
-/** Saves today's score and returns the last 30 days, oldest first. */
+/** Saves today's score, once the project has been checked in full (first-check.js), and returns the last 30 days, oldest first. */
 export async function recordScore(store, projectKey, { score, tickets, aligned }, now = new Date()) {
   if (score === null) return store.scores(projectKey);
   const day = now.toISOString().slice(0, 10);
-  await store.saveScore(projectKey, { day, score, tickets, aligned });
+  await store.saveScore(projectKey, { day, score, tickets, aligned, full: true });
   return (await store.scores(projectKey)).slice(-DAYS);
 }
