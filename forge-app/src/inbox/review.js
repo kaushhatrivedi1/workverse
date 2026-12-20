@@ -3,6 +3,7 @@
 import { seenBy } from '../drift/access.js';
 import { approve, DecisionError, dismiss, previewEdit, reopen, stuck } from '../drift/decide.js';
 import { confluence, jira, needsAccess, store } from './shared.js';
+import { checkAgain } from './watcher.js';
 
 /** What the person using the screen may see of these findings (see drift/access.js). */
 export const seen = (findings, also) => seenBy({ jira: jira(), confluence: confluence() }, findings, also);
@@ -26,6 +27,12 @@ export async function mustEdit(issueKey) {
   if (!(await jira().canEdit(issueKey))) throw new DecisionError(`You need permission to edit ${issueKey} to do this.`);
 }
 
+/** Approves a finding as the person asking. New wording can settle the ticket's other gaps or open new ones, so check it again. */
+export async function approveFinding(input) {
+  await approve({ ...input, jira: jira(), store });
+  if (input.how === 'edit') await checkAgain(input.issueKey);
+}
+
 /** Adds the review calls to a resolver. `allowed` says whether this screen may touch that ticket. */
 export function defineReview(resolver, allowed) {
   const define = (name, fn) => resolver.define(name, async req => {
@@ -44,7 +51,7 @@ export function defineReview(resolver, allowed) {
 
   define('finding', async ({ finding }) => ({ finding, edit: await previewEdit({ finding, jira: jira() }) }));
   define('approve', async ({ issueKey, id, payload, accountId }) => {
-    await approve({ issueKey, id, how: payload.how, words: payload.words, seen: payload.seen, accountId, jira: jira(), store });
+    await approveFinding({ issueKey, id, how: payload.how, words: payload.words, seen: payload.seen, accountId });
     return { ok: true };
   });
   // these two write nothing to Jira, so Jira can't refuse them: ask it first

@@ -179,6 +179,85 @@ test('a check run by someone who can not open a neighbouring ticket keeps that t
   assert.ok(await store.getFinding(payGap.issueKey, payGap.id), 'it was not this person’s to clear');
 });
 
+// The trigger leaves out Drift's own edits, so after Update ticket nothing but the app itself can ask for a new check.
+const fixable = async (issueKey, name, over = {}) => {
+  const { finding } = makeFinding({ type: 'meeting_change', issueKey, subject: name, scope: `meeting:${(await meetingOf('PAY')).pageId}`, confidence: 'high', summary: `${name} changed`, proposedEdit: `${name} as agreed in the meeting.`, evidence: [{ quote: name, sourceUrl: 'https://harbourline.invalid/m', from: 'meeting' }] });
+  return store.upsertFinding({ ...finding, ...over });
+};
+
+test('Update ticket has the ticket checked again, from the inbox, the issue panel and Rovo', async () => {
+  const issueKey = payLink.issueKey;
+  const routes = {
+    inbox: f => inbox(admin, 'PAY', 'approve', { issueKey, id: f.id, how: 'edit' }),
+    panel: f => panel(admin, issueKey, 'approve', { issueKey, id: f.id, how: 'edit' }),
+    rovo: f => ask(admin, 'driftApproveGap', { ticketKey: issueKey, gapId: f.id }),
+  };
+  for (const [name, press] of Object.entries(routes)) {
+    const finding = await fixable(issueKey, `Wording from ${name}`);
+    forge.log.jobs.length = 0;
+    const result = await press(finding);
+    assert.ok(result.ok || result.done, `${name}: ${result.error}`);
+    assert.ok(adfLines(forge.site.issues.get(issueKey).fields.description).includes(finding.proposedEdit), name);
+    assert.deepEqual(forge.log.jobs.splice(0), [{ issueKey }], name);
+  }
+});
+
+test('nothing is checked again when the wording stayed the same or there is no spec to compare with', async () => {
+  const issueKey = payLink.issueKey;
+  const unlinked = [...forge.site.issues.keys()].find(k => k.startsWith('PAY-') && !links.some(l => l.issueKey === k));
+  forge.log.jobs.length = 0;
+  const comment = await fixable(issueKey, 'Only a comment');
+  assert.ok((await inbox(admin, 'PAY', 'approve', { issueKey, id: comment.id, how: 'comment' })).ok);
+  const byRovo = await fixable(issueKey, 'Only a comment from Rovo');
+  assert.ok((await ask(admin, 'driftApproveGap', { ticketKey: issueKey, gapId: byRovo.id, how: 'comment' })).done);
+  const refused = await fixable(issueKey, 'Not theirs to change');
+  assert.ok((await inbox(reader, 'PAY', 'approve', { issueKey, id: refused.id, how: 'edit' })).error);
+  const loose = await fixable(unlinked, 'No spec linked');
+  assert.ok((await inbox(admin, 'PAY', 'approve', { issueKey: unlinked, id: loose.id, how: 'edit' })).ok);
+  assert.deepEqual(forge.log.jobs, []);
+  delete forge.site.issues.get(issueKey).comments;
+});
+
+test('a ticket that was updated counts as updated even if the new check can not be queued', async () => {
+  const finding = await fixable(payLink.issueKey, 'Queue is down');
+  const log = console.error, said = [];
+  console.error = m => said.push(m);
+  forge.log.jobs.push = () => { throw new Error('queue down'); };
+  try { assert.deepEqual(await inbox(admin, 'PAY', 'approve', { issueKey: finding.issueKey, id: finding.id, how: 'edit' }), { ok: true }); } finally { delete forge.log.jobs.push; console.error = log; }
+  assert.equal((await store.getFinding(finding.issueKey, finding.id)).status, 'approved');
+  assert.deepEqual(said, [`Checking ${finding.issueKey} again: queue down`]);
+});
+
+test('updating the reminder ticket from 7 days to 3 also clears the open question about the 7 days', async () => {
+  const says = k => adfLines(forge.site.issues.get(k).fields.description);
+  const reminder = links.find(l => l.issueKey.startsWith('PAY-') && l.sectionId && says(l.issueKey).some(t => /7 days before/.test(t)));
+  const { issueKey, pageId, sectionId } = reminder;
+  const old = says(issueKey).find(t => /7 days before/.test(t));
+  for (const f of await store.findingsForIssue(issueKey)) forge.kv.delete([...forge.kv.keys()].find(k => k.startsWith('drift:finding:') && k.includes(issueKey) && k.endsWith(f.id)));
+  const change = await fixable(issueKey, 'Reminders', { proposedEdit: 'Send one email 3 days before the due date.', evidence: [{ quote: 'Reminders go out 3 days before', sourceUrl: 'https://harbourline.invalid/m', from: 'meeting' }, { quote: old, sourceUrl: 'https://harbourline.invalid/t', from: 'ticket' }] });
+  await plant(issueKey, `unknown:${pageId}:${sectionId}`, { summary: 'The timing of the first email reminder conflicts with the latest decision.', proposedQuestion: '3 days or 7 days?' });
+  const openOn = async () => (await inbox(admin, 'PAY', 'overview')).open.filter(f => f.issueKey === issueKey).map(f => f.type).sort();
+  assert.deepEqual(await openOn(), ['meeting_change', 'unknown']);
+
+  forge.log.jobs.length = 0;
+  assert.ok((await inbox(admin, 'PAY', 'approve', { issueKey, id: change.id, how: 'edit' })).ok);
+  assert.ok(says(issueKey).includes('Send one email 3 days before the due date.') && !says(issueKey).includes(old));
+  assert.deepEqual(await openOn(), ['unknown'], 'until the new check has run');
+
+  const { keys } = await import('./inbox/shared.js');
+  await store.setConfig({ ai: { provider: 'groq' } });
+  await keys.save('groq', 'gsk-thisisnotarealkey0000');
+  const asked = [];
+  // a pretend AI with nothing to add, that is shown the ticket as it reads now
+  const nothing = ({ messages, response_format: f }) => { asked.push(messages[1].content); return JSON.stringify(Object.fromEntries(f.json_schema.schema.required.map(k => [k, []]))); };
+  try { await forge.withAi(nothing, async () => { for (const body of forge.log.jobs.splice(0)) await app.driftWorker({ body }); }); } finally { await keys.remove('groq'); await store.setConfig({}); }
+  assert.equal(asked.length, 2, 'one re-check is two AI calls for one linked section');
+  assert.ok(asked.every(t => t.includes('3 days before the due date') && !t.includes(old)));
+  assert.deepEqual(await openOn(), []);
+  assert.equal((await store.getFinding(issueKey, change.id)).status, 'approved', 'what was decided stays decided');
+  assert.deepEqual(forge.log.jobs, [], 'a check never starts another one');
+});
+
 test('only a Jira admin can use the settings page, change the building or load demo data', async () => {
   await store.saveDemo({ projectKey: 'MOB', spaceId: '502', pages: {}, issues: {} });
   assert.match((await inbox(mobile, 'MOB', 'loadDemo', { spaceId: '502', fresh: true })).error, /admin/);

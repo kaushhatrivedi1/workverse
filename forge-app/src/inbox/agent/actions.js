@@ -1,8 +1,8 @@
 // The Rovo agent's actions. The GET ones only read. Approve and dismiss are UPDATE actions, so Rovo shows the person
 // a Confirm button before they run: that click is the approval. Everything runs as the person asking.
 import { explainTicket, listGaps, recentGaps } from '../../drift/ask.js';
-import { approve, DecisionError, dismiss } from '../../drift/decide.js';
-import { mustEdit, seen } from '../review.js';
+import { DecisionError, dismiss } from '../../drift/decide.js';
+import { approveFinding, mustEdit, seen } from '../review.js';
 import { confluence, jira, needsAccess, store } from '../shared.js';
 
 const TICKET = /^[A-Z][A-Z0-9_]*-\d+$/;
@@ -59,7 +59,7 @@ export const driftApproveGap = (payload, request) => answer('Approve gap', async
   const { issueKey, id, finding } = await gapFor(payload.ticketKey, payload.gapId);
   const how = payload.how === 'comment' || !finding.proposedEdit ? 'comment' : 'edit';
   const words = String(payload.words ?? '').trim() || undefined;
-  await approve({ issueKey, id, how, words, accountId: who(payload, request), jira: jira(), store });
+  await approveFinding({ issueKey, id, how, words, accountId: who(payload, request) });
   return { done: how === 'edit' ? `Updated the description of ${issueKey}.` : `Posted the comment on ${issueKey}.`, ticket: issueKey, link: `/browse/${issueKey}` };
 });
 

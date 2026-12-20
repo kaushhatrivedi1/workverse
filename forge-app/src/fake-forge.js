@@ -14,7 +14,7 @@ export function fakeForge({ projects, spaces }) {
   const all = { id: 'the-app', admin: true, jira: projects, edit: projects, spaces };
   const kv = new Map();
   const log = { asApp: 0, jobs: [] };
-  let person = all;
+  let person = all, ai = null;
 
   const projectOf = key => key.slice(0, key.lastIndexOf('-'));
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => structuredClone(body), text: async () => (typeof body === 'string' ? body : body === undefined ? '' : JSON.stringify(body)) });
@@ -132,7 +132,7 @@ export function fakeForge({ projects, spaces }) {
       asApp: () => { log.asApp++; return { requestJira: (p, i) => jira(all, p, i), requestConfluence: (p, i) => confluence(all, p, i) }; },
     },
     route: (parts, ...values) => parts.reduce((s, part, i) => s + encodeURIComponent(String(values[i - 1])) + part),
-    fetch: async () => { throw new Error('fake-forge: nothing may leave Atlassian in this test'); },
+    fetch: async (url, init) => { if (!ai) throw new Error('fake-forge: nothing may leave Atlassian in this test'); return ai(url, init); },
     kvs, WhereConditions: { beginsWith: prefix => ({ prefix }) },
     Resolver: class { calls = {}; define(name, fn) { this.calls[name] = fn; } getDefinitions() { return this.calls; } },
     Queue: class { async push(job) { log.jobs.push(job.body); } },
@@ -155,6 +155,11 @@ export function fakeForge({ projects, spaces }) {
 
   return {
     site, log, kv,
+    /** Puts a pretend AI service behind outside calls while fn runs. `answer` gets the request's messages and returns the model's words. */
+    async withAi(answer, fn) {
+      ai = async (url, init) => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: answer(JSON.parse(init.body)) } }] }) });
+      try { return await fn(); } finally { ai = null; }
+    },
     /** Runs fn as this person. Background work (asApp) always runs as the app. */
     async as(who, fn) { const before = person; person = who; try { return await fn(); } finally { person = before; } },
   };

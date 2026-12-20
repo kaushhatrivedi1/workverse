@@ -45,6 +45,16 @@ export async function onTicketChange(event) {
   await queueCheck({ issueKey, delayInSeconds: 5 }); // a few seconds, so a burst of edits is checked once it settles
 }
 
+/**
+ * Checks a linked ticket again after Drift changed its wording. The trigger leaves Drift's own edits out (ignoreSelf),
+ * so onTicketChange never hears of them. The ticket is already changed by now, so a failure here is only logged.
+ */
+export async function checkAgain(issueKey) {
+  try {
+    if ((await store.linksForIssue(issueKey)).length) await queueCheck({ issueKey, delayInSeconds: 5 });
+  } catch (e) { console.error(`Checking ${issueKey} again: ${e.message}`); }
+}
+
 // Forge repeats a job that throws or runs out of time for up to 24 hours, and every repeat could mean paid model calls.
 // So errors are caught, only a busy service is tried again, twice, and long work goes on in a new job, step by step.
 export async function driftWorker(event) {
