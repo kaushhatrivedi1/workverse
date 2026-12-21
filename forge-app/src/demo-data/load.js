@@ -1,6 +1,7 @@
 // "Load demo data": two Confluence pages, an API contract file and fifteen Jira tickets, in a project and space
 // that already exist. Progress is saved after each step, so a run that stops halfway (a timeout, or Forge asking
 // the user to allow access) picks up where it left off instead of creating things twice.
+import { adfLines } from '../drift/adf.js';
 import { sectionId } from '../drift/text.js';
 import { contract, CONTRACT_FILE } from './contract.js';
 import { meetingPage, specPage, tickets } from './scenario.js';
@@ -23,6 +24,12 @@ async function createPage(confluence, spaceId, page) {
 
 /** True once every step has finished. */
 export const isComplete = demo => Boolean(demo?.pages.spec && demo.contract && demo.pages.meeting && tickets.every(t => demo.issues[t.ref]) && demo.linked);
+
+/** Whether the demo's tickets still read exactly as they were loaded. `issues` are the ones to compare, as Jira has them now. */
+export const asLoaded = (demo, issues) => tickets.every(t => {
+  const now = issues.find(i => i.key === demo.issues[t.ref]);
+  return now?.summary === t.summary && adfLines(now.adf).join('\n') === adfLines(ticketDescription(t)).join('\n');
+});
 
 /**
  * @param {{ jira: object, confluence: object, store: object, projectKey: string, spaceId: string, accountId?: string }} ctx
