@@ -1,14 +1,17 @@
 // What happens when a Confluence page changes. Runs in the background, so nobody is waiting and nobody sees an error:
 // the outcome is saved on the page's record, which the inbox shows.
+import { asLoaded } from '../demo-data/load.js';
 import { adfLines } from './adf.js';
 import { asTickets, checkSpecSection, explain, linkedSection, pageSections } from './analyse.js';
 import { checkContracts, explainFile } from './contract-check.js';
 import { matchLines } from './lines.js';
 import { isBusy } from './llm/chain.js';
+import { NoRecording } from './llm/recorded.js';
 import { checkMeeting, isMeetingNotes, meetingScope } from './meeting.js';
 
 const MAX_TICKETS = 60; // in one meeting notes check
 const MAX_TRIES = 2; // how often work is tried again when a service is busy
+const DEMO_ONLY = "Only the demo's own tickets were checked against these notes. Checking the project's other tickets needs an AI model, which a Jira admin can choose on the Drift settings page.";
 // an error handed on from an earlier step is already in words
 const asText = explainIt => e => (typeof e === 'string' ? e : explainIt(e));
 const projectOf = issueKey => issueKey.slice(0, issueKey.lastIndexOf('-'));
@@ -60,7 +63,7 @@ export async function checkStep({ pageIds = [], full = false, todo = [], carried
     const page = await read(id);
     if (!page) continue;
     const kind = links.some(l => l.pageId === page.id) ? 'spec' : isWatched(links, { pageId: page.id, spaceId: page.spaceId }) && isMeetingNotes(page) ? 'meeting' : null;
-    if (kind) jobs.push({ page, kind, version: page.version, started: true, errors: [], warnings: [] });
+    if (kind) jobs.push({ page, kind, version: page.version, started: true, errors: [], warnings: [], demoOnly: (await store.getPage(page.id))?.warning === DEMO_ONLY });
   }
   for (const { pageId, ...rest } of carried) {
     const page = await read(pageId);
@@ -174,14 +177,31 @@ async function linesOf(page, store) {
   return lines.map(l => ({ ...l, in: ['', ...(within.get(l.id) ?? [])] }));
 }
 
-async function runMeeting({ job: { page }, full, links, jira, store, model }) {
-  const loadTickets = async () => {
-    const projects = [...new Set(links.filter(l => l.spaceId === page.spaceId).map(l => projectOf(l.issueKey)))].sort();
-    const issues = (await Promise.all(projects.map(p => jira.openIssues(p)))).flat();
-    return asTickets(issues.slice(0, MAX_TICKETS), page.url);
-  };
+async function runMeeting({ job, full, links, jira, store, model }) {
+  const { page } = job;
+  const projects = [...new Set(links.filter(l => l.spaceId === page.spaceId).map(l => projectOf(l.issueKey)))].sort();
+  const openTickets = async () => asTickets((await Promise.all(projects.map(p => jira.openIssues(p)))).flat().slice(0, MAX_TICKETS), page.url);
   const before = { lines: await store.listForPage('line', page.id), decisions: await store.listForPage('decision', page.id) };
-  const r = await checkMeeting({ page, before, full, loadTickets, model });
+  const check = (loadTickets, every = full) => checkMeeting({ page, before, full: every, loadTickets, model });
+  let demoOnly = job.demoOnly && !full; // stays true until every line has been checked against every ticket
+  const r = await check(openTickets).catch(async e => {
+    // With no AI connected, only the demo exactly as loaded has answers, and one more ticket in the project (Jira puts
+    // samples in a new one) makes it a different question. So ask about the demo's own tickets, and say so.
+    const demo = e instanceof NoRecording && (await Promise.all(projects.map(p => store.getDemo(p)))).find(d => d?.pages.meeting?.id === page.id);
+    if (!demo) throw e;
+    const own = (await jira.issues(Object.values(demo.issues))).filter(i => !i.done);
+    const ownTickets = async () => asTickets(own, page.url);
+    const answer = await check(ownTickets).catch(again => {
+      // "Check now" asks about every line, which has no answer once the notes were edited. The lines read before keep
+      // what was found on them, because nothing changed on either side: only the new ones are left to ask about.
+      if (!(again instanceof NoRecording && full && before.lines.length && asLoaded(demo, own))) throw again;
+      return check(ownTickets, false);
+    });
+    const keys = new Set(own.map(i => i.key));
+    demoOnly = (await openTickets()).some(t => !keys.has(t.key));
+    return answer;
+  });
+  if (demoOnly) job.warnings.push(DEMO_ONLY);
   if (r.dropped.length) console.log(`Dropped ${r.dropped.length} answers for "${page.title}": ${r.dropped.join('; ')}`);
 
   const keep = new Set(r.decisions.flatMap(d => d.findings.map(f => f.id)));
