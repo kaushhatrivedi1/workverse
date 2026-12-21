@@ -12,7 +12,9 @@ Open `http://localhost:5190/#plan` and click **Load demo company**. The planner 
 
 ## Quick start for judges
 
-Tested from a fresh clone on Node 24+ and macOS. No accounts or API keys are needed for path A.
+**In your own Jira and Confluence: [install Workverse](https://developer.atlassian.com/console/install/b118bbed-e43e-40b3-9bf4-9c80b468c9a2?signature=AYABeNPoEC9rTSqAt6c4WdkJw2wAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBaynK8xQil3gC6xKAJ0IlUQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDJDUxh2jPCBahLrysAIBEIA7TU%2BdFeGy%2By3jOYHMBSGh3qQuNcecatXlK5INHAD2iSWxl%2BKb4O2k2M6w0YkwDF0ar12AUK8OoStpDYAAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgFMToyRz%2BqQVOpXGuhF3IKEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMDgtqtpGSeSgYcOZOAgEQgDvxxwkvz0e9zdr5qrA1wdeAwlYiyGRcEyQlbd18kVDWCYZmX2TE6R5%2BcRkjp2mUhRBwzazq4jw%2FV%2FTpFgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAT037AVS8E2XVvhK2jakXxsAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAy94uCIS%2FZB%2FZ4impcCARCAO%2BvrNCttVW%2F9u%2BJrSuOmtAIeHSuYjFx8Nf6wxluHGtXbbP8df6p4FzNXH5amPRHCSiwVEo9WBltFS0pyAgAAAAAMAAAQAAAAAAAAAAAAAAAAAClOVpyMLo7jarSXVvdetTn%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJOw26AWNcePjzrU2gR1DYhxBRgUIctKy58I4x4yOVBqahNxSb%2BkPvWj3o6%2B%2FkJEH2yyiAKAyca4ewBAXgWlpcVnVo%3D&product=jira&product=confluence).** Then follow the numbered steps in [section B](#b-install-drift-on-your-own-jira-and-confluence-about-10-minutes).
+
+**On your computer:** section A, with no accounts or API keys. Tested from a fresh clone on Node 24+ and macOS.
 
 ### A. See it in 3 minutes (local, demo data)
 
@@ -32,7 +34,11 @@ Then open:
 
 ### B. Install Drift on your own Jira and Confluence (about 10 minutes)
 
-You need the Forge CLI (`npm i -g @forge/cli`) and a free Atlassian Cloud developer site.
+You need a site with Jira and Confluence, and to be an admin of it. To make a free one, [sign up for Jira](https://www.atlassian.com/software/jira/free), then add Confluence at admin.atlassian.com under **Apps > Atlassian apps > Add app**.
+
+Open the installation link above. Install the app on Jira, then on Confluence, on the same site, and go to step 1.
+
+To deploy your own copy instead, use the Forge CLI (`npm i -g @forge/cli`):
 
 ```sh
 cd forge-app && npm install
@@ -43,8 +49,8 @@ forge deploy
 forge install              # pick Jira, then run it again and pick Confluence, on the same site
 ```
 
-1. In Jira, create a **software** project (Drift inbox doesn't show in Product Discovery projects).
-2. Open the project and choose **Drift inbox** in its sidebar, then **Load demo data**. It adds 15 tickets, a spec, an API file and meeting notes, with gaps planted between them.
+1. In Jira, create a **software** project (Drift inbox doesn't show in Product Discovery projects). In Confluence, create a space.
+2. Open the project and choose **Drift inbox** in its sidebar. Pick the Confluence space you made, then click **Load demo data**. It adds 15 tickets, a spec, an API file and meeting notes, with gaps planted between them.
 3. Wait for **Watched pages** to finish. You should see about 20 gaps.
 4. Change the client's mind: open the meeting notes from **Watched pages** and add this as a new bullet at the end of Decisions, exactly as written. Publish, and within about 3 minutes the two invoice export tickets are flagged too.
 
