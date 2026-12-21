@@ -5,6 +5,7 @@ import { asTickets, checkSpecSection, explain, linkedSection, pageSections } fro
 import { checkContracts, explainFile } from './contract-check.js';
 import { matchLines } from './lines.js';
 import { isBusy } from './llm/chain.js';
+import { NoRecording } from './llm/recorded.js';
 import { checkMeeting, isMeetingNotes, meetingScope } from './meeting.js';
 
 const MAX_TICKETS = 60; // in one meeting notes check
@@ -174,14 +175,25 @@ async function linesOf(page, store) {
   return lines.map(l => ({ ...l, in: ['', ...(within.get(l.id) ?? [])] }));
 }
 
-async function runMeeting({ job: { page }, full, links, jira, store, model }) {
-  const loadTickets = async () => {
-    const projects = [...new Set(links.filter(l => l.spaceId === page.spaceId).map(l => projectOf(l.issueKey)))].sort();
-    const issues = (await Promise.all(projects.map(p => jira.openIssues(p)))).flat();
-    return asTickets(issues.slice(0, MAX_TICKETS), page.url);
-  };
+const DEMO_ONLY = "Only the demo's own tickets were checked against these notes. Checking the project's other tickets needs an AI model, which a Jira admin can choose on the Drift settings page.";
+
+async function runMeeting({ job, full, links, jira, store, model }) {
+  const { page } = job;
+  const projects = [...new Set(links.filter(l => l.spaceId === page.spaceId).map(l => projectOf(l.issueKey)))].sort();
+  const openTickets = async () => asTickets((await Promise.all(projects.map(p => jira.openIssues(p)))).flat().slice(0, MAX_TICKETS), page.url);
   const before = { lines: await store.listForPage('line', page.id), decisions: await store.listForPage('decision', page.id) };
-  const r = await checkMeeting({ page, before, full, loadTickets, model });
+  const check = loadTickets => checkMeeting({ page, before, full, loadTickets, model });
+  const r = await check(openTickets).catch(async e => {
+    // With no AI connected, only the demo exactly as loaded has answers, and one more ticket in the project (Jira puts
+    // samples in a new one) makes it a different question. So ask about the demo's own tickets, and say so.
+    const demo = e instanceof NoRecording && (await Promise.all(projects.map(p => store.getDemo(p)))).find(d => d?.pages.meeting?.id === page.id);
+    if (!demo) throw e;
+    const own = (await jira.issues(Object.values(demo.issues))).filter(i => !i.done);
+    const answer = await check(async () => asTickets(own, page.url));
+    const keys = new Set(own.map(i => i.key));
+    if ((await openTickets()).some(t => !keys.has(t.key))) job.warnings.push(DEMO_ONLY);
+    return answer;
+  });
   if (r.dropped.length) console.log(`Dropped ${r.dropped.length} answers for "${page.title}": ${r.dropped.join('; ')}`);
 
   const keep = new Set(r.decisions.flatMap(d => d.findings.map(f => f.id)));

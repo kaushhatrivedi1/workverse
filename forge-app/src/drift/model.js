@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
  *   a line of meeting notes that affects tickets; `id` is the line's id
  * @typedef {{ pageId: string, title: string, url: string, spaceId: string, kind: 'spec'|'meeting', state: 'checking'|'done'|'failed',
  *   at: string, error?: string, warning?: string }} WatchedPage
- *   a warning means the page was checked, but not against its API file
+ *   a warning means the page was checked, but not against its API file or every ticket
  * @typedef {{ quote: string, sourceUrl: string, from?: 'spec'|'meeting'|'ticket'|'contract' }} Evidence
  * @typedef {{ id: string, type: string, issueKey: string, summary: string, evidence: Evidence[], proposedQuestion?: string,
  *   proposedEdit?: string, fix?: { find: string, replace: string }, scope?: string, confidence: 'high'|'medium'|'low', status: 'open'|'approved'|'dismissed', createdAt: string,

@@ -30,7 +30,7 @@ export function fakeForge({ projects, spaces }) {
       if (!keys.every(k => who.jira.includes(k))) return reply(400, { errorMessages: [`The value '${keys.find(k => !who.jira.includes(k))}' does not exist for the field 'project'.`] });
       if (/openSprints/.test(jql)) return no(400);
       const found = await site.jira.search(jql, fields);
-      return reply(200, { issues: found.filter(i => !/!= Done/.test(jql) || i.fields.status?.statusCategory?.key !== 'done') });
+      return reply(200, { issues: found.filter(i => !/!= Done/.test(jql) || site.issues.get(i.key).fields.status?.statusCategory?.key !== 'done') });
     };
     const types = async () => (await site.jira.createMeta()).map(t => ({ id: t.id, name: t.name, subtask: t.subtask, hierarchyLevel: t.level, fields: t.fields.map(f => ({ fieldId: f.id, name: f.name, required: false })) }));
     let m;

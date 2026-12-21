@@ -28,7 +28,7 @@ Then open:
 - http://localhost:5190/#site/dime: **Site**. Open the Air handler card and click **Preview the Jira changes**.
 - http://localhost:5190/#plan: **Plan**. Click **Load demo company**.
 
-`npm test` runs 215 tests in a few seconds.
+`npm test` runs 220 tests in a few seconds.
 
 ### B. Install Drift on your own Jira and Confluence (about 10 minutes)
 
